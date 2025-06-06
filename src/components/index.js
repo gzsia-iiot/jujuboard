@@ -1,0 +1,15 @@
+// import "echarts";
+// import ECharts from "vue-echarts";
+
+import ArcoVue from '@arco-design/web-vue'
+import ArcoVueIcon from '@arco-design/web-vue/es/icon'
+
+import VueKonva from 'vue-konva'
+
+export const setupGlobalComponents = (app) => {
+  app.use(ArcoVue, {
+    componentPrefix: 'ar',
+  })
+  app.use(ArcoVueIcon)
+  app.use(VueKonva)
+}
