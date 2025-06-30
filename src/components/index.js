@@ -11,5 +11,7 @@ export const setupGlobalComponents = (app) => {
     componentPrefix: 'ar',
   })
   app.use(ArcoVueIcon)
-  app.use(VueKonva)
+  app.use(VueKonva, {
+    prefix: 'Konva',
+  })
 }
