@@ -1,6 +1,6 @@
 <template>
   <konva-image v-if="!!image" :config="mergedConfig"></konva-image>
-  <konva-rect v-else :config="{ width: 100, height: 100, fill: 'gray' }"></konva-rect>
+  <konva-rect v-else :config="config"></konva-rect>
 </template>
 
 <script setup>

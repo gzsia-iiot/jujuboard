@@ -16,8 +16,13 @@
           @dragleave="handleDragLeave"
           :class="{ 'drag-over': isDragOver }"
         >
-          <konva-stage v-if="isReady" ref="stage" :config="stageConfig">
-            <konva-layer ref="mainLayer">
+          <konva-stage
+            v-if="isReady"
+            ref="stageRef"
+            :config="stageConfig"
+            @click="handleStageClick"
+          >
+            <konva-layer ref="mainLayerRef">
               <component
                 v-for="(item, index) in nodeList"
                 :is="getElementComponent(item.component)"
@@ -25,14 +30,13 @@
                 :config="item"
                 :index="index"
                 @click="handleNodeClick"
-                @dragend="handleNodeDragEnd"
               ></component>
             </konva-layer>
 
             <konva-layer ref="transformLayer">
               <konva-transformer
                 v-if="hasSelectedNode"
-                ref="transformer"
+                ref="transformerRef"
                 :config="transformerConfig"
               />
             </konva-layer>
@@ -47,6 +51,7 @@
 </template>
 
 <script setup>
+import { computed, watch, nextTick } from 'vue'
 import HeaderPanel from './header-panel/HeaderPanel.vue'
 import ComponentPanel from './component-panel/ComponentPanel.vue'
 import PropertyPanel from './property-panel/PropertyPanel.vue'
@@ -62,6 +67,16 @@ const isReady = ref(false)
 const isDragOver = ref(false)
 const stage = ref(null)
 
+// 主要图层
+const stageRef = ref(null)
+const mainLayerRef = ref(null)
+const transformerRef = ref(null)
+
+const currentTool = ref('select') // 当前工具，默认为选择工具
+
+const isSelectMode = computed(() => currentTool.value === 'select')
+
+const isSelecting = ref(false) // 是否正在选择
 const stageConfig = {
   width: 1920,
   height: 1080,
@@ -73,29 +88,71 @@ const stageConfig = {
 //  元素点击
 const selectedNodeIds = ref([])
 
-const handleNodeClick = (data) => {
-  if (data.id) {
-    selectedNodeIds.value = [data.id]
+const handleNodeClick = (event) => {
+  event.cancelBubble = true // 阻止事件冒泡
+
+  const nodeId = event.target.id()
+  console.log('handleNodeClick', event.target.id())
+
+  if (!nodeId) return
+
+  if (nodeId) {
+    selectedNodeIds.value = [nodeId]
   }
 }
 
-const hasSelectedNode = () => {
-  return selectedNodeIds.value.length > 0
+const handleStageClick = (event) => {
+  console.log(event.target)
+  selectedNodeIds.value = []
 }
 
-const handleSelectNodes = () => {}
+const hasSelectedNode = computed(() => {
+  return selectedNodeIds.value.length > 0
+})
+
+// 获取选中的节点实例
+const getSelectedNodes = () => {
+  if (!stageRef.value) return []
+
+  const stageInstance = stageRef.value.getStage()
+  const mainLayer = mainLayerRef.value.getNode()
+
+  return selectedNodeIds.value
+    .map((id) => {
+      return mainLayer.findOne(`#${id}`)
+    })
+    .filter(Boolean)
+}
+
+const setTransformerNodes = () => {
+  const transformer = transformerRef.value.getNode()
+  if (!transformer) return
+
+  transformer.nodes(getSelectedNodes())
+}
+watch(
+  selectedNodeIds,
+  async (val) => {
+    await nextTick()
+    if (transformerRef.value) {
+      setTransformerNodes()
+    }
+  },
+  { deep: true },
+)
+
 const getElementComponent = (type) => {
   // 根据类型返回对应的组件, 暂时还不需要改变
   return type
 }
 
-// 处理节点拖拽结束事件
-const handleNodeDragEnd = (data) => {
-  updateNode(data.config.id, {
-    x: data.config.x,
-    y: data.config.y,
-  })
-}
+// // 处理节点拖拽结束事件
+// const handleNodeDragEnd = (data) => {
+//   updateNode(data.config.id, {
+//     x: data.config.x,
+//     y: data.config.y,
+//   })
+// }
 
 // 拖拽处理函数
 const handleDragOver = (event) => {
