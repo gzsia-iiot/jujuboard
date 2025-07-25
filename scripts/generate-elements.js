@@ -54,7 +54,7 @@ function traverseDirectory(dirPath, webPath) {
       results.push({
         id: `${webPath}/${item}`.replace(/\//g, '-'), // 生成唯一ID
         name: name,
-        component: 'konva-image',
+        component: 'arc-image',
         category: webPath.split('/').pop(), // 使用最后一部分作为分类
         type: fileType, // 'svg' or 'png'
         url: `${webPath}/${item}`, // Web 可访问的 URL

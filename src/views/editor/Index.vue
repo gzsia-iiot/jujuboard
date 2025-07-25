@@ -7,9 +7,9 @@
       <ar-layout-sider>
         <ComponentPanel></ComponentPanel>
       </ar-layout-sider>
-      <ar-layout-content class="overflow-auto bg-gray-50">
+      <ar-layout-content class="bg-gray-50">
         <div
-          class="relative bg-gray-50 w-full h-full"
+          class="relative bg-gray-50 w-full h-full overflow-auto"
           @drop="handleDrop"
           @dragover="handleDragOver"
           @dragenter="handleDragEnter"
@@ -24,10 +24,17 @@
                 :key="item.id"
                 :config="item"
                 :index="index"
-                @click="handleClick"
+                @click="handleNodeClick"
                 @dragend="handleNodeDragEnd"
-                @update:config="(newConfig) => updateNode(item.id, newConfig)"
               ></component>
+            </konva-layer>
+
+            <konva-layer ref="transformLayer">
+              <konva-transformer
+                v-if="hasSelectedNode"
+                ref="transformer"
+                :config="transformerConfig"
+              />
             </konva-layer>
           </konva-stage>
         </div>
@@ -44,15 +51,12 @@ import HeaderPanel from './header-panel/HeaderPanel.vue'
 import ComponentPanel from './component-panel/ComponentPanel.vue'
 import PropertyPanel from './property-panel/PropertyPanel.vue'
 import { useNodes } from './config/nodes'
+import ArcImage from './components/ArcImage.vue'
 
 import { ref, onMounted } from 'vue'
 
 // 使用节点管理组合式函数
 const { nodeList, addNode, updateNode } = useNodes()
-
-const handleClick = (data) => {
-  console.log('节点被点击:', data)
-}
 
 const isReady = ref(false)
 const isDragOver = ref(false)
@@ -66,6 +70,20 @@ const stageConfig = {
   scaleY: 1,
 }
 
+//  元素点击
+const selectedNodeIds = ref([])
+
+const handleNodeClick = (data) => {
+  if (data.id) {
+    selectedNodeIds.value = [data.id]
+  }
+}
+
+const hasSelectedNode = () => {
+  return selectedNodeIds.value.length > 0
+}
+
+const handleSelectNodes = () => {}
 const getElementComponent = (type) => {
   // 根据类型返回对应的组件, 暂时还不需要改变
   return type
@@ -133,6 +151,35 @@ const handleDrop = (event) => {
   }
 }
 
+// transformer配置
+const transformerConfig = {
+  anchorStroke: '#81C784',
+  anchorSize: 8,
+  padding: 6,
+  anchorCornerRadius: 2,
+  borderStroke: '#81C784',
+  ignoreStroke: true, //不会缩放线的宽度
+  shouldOverdrawWholeArea: true, // 覆盖在图形上，以响应事件
+  enabledAnchors: [
+    'top-left',
+    'top-right',
+    'bottom-left',
+    'bottom-right',
+    'middle-left',
+    'middle-right',
+    'top-center',
+    'bottom-center',
+  ],
+  rotateEnabled: true,
+  boundBoxFunc: (oldBox, newBox) => {
+    // 限制变换后的边界框大小
+    if (newBox.width < 20 || newBox.height < 20) {
+      return oldBox // 如果新框太小，返回旧框
+    }
+    return newBox // 否则返回新框
+  },
+}
+
 onMounted(() => {
   isReady.value = true
 })
@@ -140,12 +187,12 @@ onMounted(() => {
 
 <style scoped>
 .drag-over {
-  background-color: rgba(59, 130, 246, 0.1);
-  border: 2px dashed #3b82f6;
-  position: relative;
+  /* background-color: rgba(59, 130, 246, 0.1); */
+  /* position: relative; */
+  border: 1px solid #3b82f6;
 }
 
-.drag-over::after {
+/* .drag-over::after {
   content: '';
   position: absolute;
   top: 50%;
@@ -157,5 +204,5 @@ onMounted(() => {
   z-index: 1000;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
   backdrop-filter: blur(10px);
-}
+} */
 </style>

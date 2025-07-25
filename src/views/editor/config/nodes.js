@@ -49,7 +49,6 @@ const createNode = (element, position = { x: 100, y: 100 }) => {
     ...element,
     id: getUUID(),
     component: element.component,
-    image: element.url,
     type: element.type,
     name: element.name,
     x: position.x,
@@ -60,14 +59,9 @@ const createNode = (element, position = { x: 100, y: 100 }) => {
     scaleY: 1,
     properties: {
       visible: true,
-      src: element.url, // 图片源
     },
     actions: [],
     animates: [],
-  }
-  if (element.component === 'konva-image') {
-    const [image] = useImage(element.url)
-    node.image = image
   }
 
   //TODO 根据组件类型设置特定属性
