@@ -9,7 +9,7 @@
       </ar-layout-sider>
       <ar-layout-content class="bg-gray-50">
         <div
-          class="relative bg-gray-50 w-full h-full overflow-auto"
+          class="bg-gray-50 w-full h-full overflow-auto"
           @drop="handleDrop"
           @dragover="handleDragOver"
           @dragenter="handleDragEnter"
@@ -71,6 +71,16 @@ const stage = ref(null)
 const stageRef = ref(null)
 const mainLayerRef = ref(null)
 const transformerRef = ref(null)
+
+const getStage = () => {
+  return stageRef.value?.getNode()
+}
+const getMainLayer = () => {
+  return mainLayerRef.value?.getNode()
+}
+const getTransformer = () => {
+  return transformerRef.value?.getNode()
+}
 
 const currentTool = ref('select') // 当前工具，默认为选择工具
 
@@ -180,16 +190,18 @@ const handleDrop = (event) => {
     // 获取拖拽的元素数据
     const elementData = JSON.parse(event.dataTransfer.getData('application/json'))
 
+    // 考虑舞台的缩放和偏移
+    const stageInstance = getStage()
+
     // 获取舞台容器的位置信息
-    const stageContainer = event.currentTarget
+    // const stageContainer = event.currentTarget
+    const stageContainer = stageInstance?.container()
     const rect = stageContainer.getBoundingClientRect()
 
     // 计算相对于舞台的坐标
     const x = event.clientX - rect.left
     const y = event.clientY - rect.top
 
-    // 考虑舞台的缩放和偏移
-    const stageInstance = stage.value?.getStage()
     if (stageInstance) {
       const stagePos = stageInstance.position()
       const stageScale = stageInstance.scale()
