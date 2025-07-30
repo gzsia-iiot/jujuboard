@@ -74,10 +74,19 @@ const addNode = (element, position) => {
   nodeList.value.push(newNode)
   return newNode
 }
+
+const updateNode = (id, newProps) => {
+  const node = nodeList.value.find((n) => n.id === id)
+  if (node) {
+    Object.assign(node, newProps)
+  }
+}
+
 export function useNodes() {
   return {
     nodeList,
     createNode,
     addNode,
+    updateNode,
   }
 }

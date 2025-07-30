@@ -5,7 +5,7 @@ import ArcoVue from '@arco-design/web-vue'
 import ArcoVueIcon from '@arco-design/web-vue/es/icon'
 
 import VueKonva from 'vue-konva'
-import ArcImage from '@/views/editor/components/ArcImage.vue'
+import ArcImage from '@/views/editor/elements/ArcImage.vue'
 
 export const setupGlobalComponents = (app) => {
   app.use(ArcoVue, {

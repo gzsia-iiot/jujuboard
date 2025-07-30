@@ -38,6 +38,7 @@
                 v-if="hasSelectedNode"
                 ref="transformerRef"
                 :config="transformerConfig"
+                @transformend="handleTransformEnd"
               />
             </konva-layer>
           </konva-stage>
@@ -51,14 +52,12 @@
 </template>
 
 <script setup>
-import { computed, watch, nextTick } from 'vue'
+import { ref, onMounted, computed, watch, nextTick } from 'vue'
 import HeaderPanel from './header-panel/HeaderPanel.vue'
 import ComponentPanel from './component-panel/ComponentPanel.vue'
 import PropertyPanel from './property-panel/PropertyPanel.vue'
 import { useNodes } from './config/nodes'
-import ArcImage from './components/ArcImage.vue'
-
-import { ref, onMounted } from 'vue'
+import ArcImage from './elements/ArcImage.vue'
 
 // 使用节点管理组合式函数
 const { nodeList, addNode, updateNode } = useNodes()
@@ -247,6 +246,16 @@ const transformerConfig = {
     }
     return newBox // 否则返回新框
   },
+}
+
+// 处理变换结束事件
+const handleTransformEnd = (e) => {
+  const tr = getTransformer()
+  tr?.nodes().forEach((node) => {
+    const element = node.getAttrs()
+    console.log(element)
+    updateNode(node.id(), element)
+  })
 }
 
 onMounted(() => {
