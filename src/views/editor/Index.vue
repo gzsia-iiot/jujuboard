@@ -16,13 +16,8 @@
           @dragleave="handleDragLeave"
           :class="{ 'drag-over': isDragOver }"
         >
-          <konva-stage
-            v-if="isReady"
-            ref="stageRef"
-            :config="stageConfig"
-            @click="handleStageClick"
-          >
-            <konva-layer ref="mainLayerRef">
+          <konva-stage v-if="isReady" ref="stage" :config="stageConfig" @click="handleStageClick">
+            <konva-layer ref="mainLayer">
               <component
                 v-for="(item, index) in nodeList"
                 :is="getElementComponent(item.component)"
@@ -34,11 +29,10 @@
             </konva-layer>
 
             <konva-layer ref="transformLayer">
-              <konva-transformer
-                v-if="hasSelectedNode"
-                ref="transformerRef"
-                :config="transformerConfig"
-                @transformend="handleTransformEnd"
+              <Transformer
+                :selectedNodeIds="selectedNodeIds"
+                :getStage="getStage"
+                :getMainLayer="getMainLayer"
               />
             </konva-layer>
           </konva-stage>
@@ -52,12 +46,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch, nextTick } from 'vue'
+import { ref, onMounted, computed, watch, nextTick, useTemplateRef } from 'vue'
 import HeaderPanel from './header-panel/HeaderPanel.vue'
 import ComponentPanel from './component-panel/ComponentPanel.vue'
 import PropertyPanel from './property-panel/PropertyPanel.vue'
 import { useNodes } from './config/nodes'
-import ArcImage from './elements/ArcImage.vue'
+import Transformer from './components/Transformer.vue'
 
 // 使用节点管理组合式函数
 const { nodeList, addNode, updateNode } = useNodes()
@@ -67,18 +61,14 @@ const isDragOver = ref(false)
 const stage = ref(null)
 
 // 主要图层
-const stageRef = ref(null)
-const mainLayerRef = ref(null)
-const transformerRef = ref(null)
+const stageRef = useTemplateRef('stage')
+const mainLayerRef = useTemplateRef('mainLayer')
 
 const getStage = () => {
   return stageRef.value?.getNode()
 }
 const getMainLayer = () => {
   return mainLayerRef.value?.getNode()
-}
-const getTransformer = () => {
-  return transformerRef.value?.getNode()
 }
 
 const currentTool = ref('select') // 当前工具，默认为选择工具
@@ -114,41 +104,6 @@ const handleStageClick = (event) => {
   console.log(event.target)
   selectedNodeIds.value = []
 }
-
-const hasSelectedNode = computed(() => {
-  return selectedNodeIds.value.length > 0
-})
-
-// 获取选中的节点实例
-const getSelectedNodes = () => {
-  if (!stageRef.value) return []
-
-  const stageInstance = stageRef.value.getStage()
-  const mainLayer = mainLayerRef.value.getNode()
-
-  return selectedNodeIds.value
-    .map((id) => {
-      return mainLayer.findOne(`#${id}`)
-    })
-    .filter(Boolean)
-}
-
-const setTransformerNodes = () => {
-  const transformer = transformerRef.value.getNode()
-  if (!transformer) return
-
-  transformer.nodes(getSelectedNodes())
-}
-watch(
-  selectedNodeIds,
-  async (val) => {
-    await nextTick()
-    if (transformerRef.value) {
-      setTransformerNodes()
-    }
-  },
-  { deep: true },
-)
 
 const getElementComponent = (type) => {
   // 根据类型返回对应的组件, 暂时还不需要改变
@@ -217,45 +172,6 @@ const handleDrop = (event) => {
   } catch (error) {
     console.error('拖放处理失败:', error)
   }
-}
-
-// transformer配置
-const transformerConfig = {
-  anchorStroke: '#81C784',
-  anchorSize: 8,
-  padding: 6,
-  anchorCornerRadius: 2,
-  borderStroke: '#81C784',
-  ignoreStroke: true, //不会缩放线的宽度
-  shouldOverdrawWholeArea: true, // 覆盖在图形上，以响应事件
-  enabledAnchors: [
-    'top-left',
-    'top-right',
-    'bottom-left',
-    'bottom-right',
-    'middle-left',
-    'middle-right',
-    'top-center',
-    'bottom-center',
-  ],
-  rotateEnabled: true,
-  boundBoxFunc: (oldBox, newBox) => {
-    // 限制变换后的边界框大小
-    if (newBox.width < 20 || newBox.height < 20) {
-      return oldBox // 如果新框太小，返回旧框
-    }
-    return newBox // 否则返回新框
-  },
-}
-
-// 处理变换结束事件
-const handleTransformEnd = (e) => {
-  const tr = getTransformer()
-  tr?.nodes().forEach((node) => {
-    const element = node.getAttrs()
-    console.log(element)
-    updateNode(node.id(), element)
-  })
 }
 
 onMounted(() => {
