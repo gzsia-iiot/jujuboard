@@ -1,15 +1,15 @@
 <template>
   <ar-layout class="w-screen h-screen">
-    <ar-layout-header class="h-6 bg-gray-100">
+    <ar-layout-header class="h-8">
       <HeaderPanel></HeaderPanel>
     </ar-layout-header>
     <ar-layout class="overflow-hidden">
       <ar-layout-sider>
         <ComponentPanel></ComponentPanel>
       </ar-layout-sider>
-      <ar-layout-content class="bg-gray-50 p-2">
+      <ar-layout-content class="bg-black">
         <div
-          class="bg-white w-full h-full overflow-auto"
+          class="w-full h-full overflow-auto"
           @drop="handleDrop"
           @dragover="handleDragOver"
           @dragenter="handleDragEnter"
