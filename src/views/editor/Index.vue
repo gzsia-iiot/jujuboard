@@ -7,9 +7,9 @@
       <ar-layout-sider>
         <ComponentPanel></ComponentPanel>
       </ar-layout-sider>
-      <ar-layout-content class="bg-gray-50">
+      <ar-layout-content class="bg-gray-50 p-2">
         <div
-          class="bg-gray-50 w-full h-full overflow-auto"
+          class="bg-white w-full h-full overflow-auto"
           @drop="handleDrop"
           @dragover="handleDragOver"
           @dragenter="handleDragEnter"
@@ -25,10 +25,12 @@
                 :config="item"
                 :index="index"
                 @click="handleNodeClick"
+                @dragstart="handleNodeDragstart"
+                @dragend="handleNodeDragend"
               ></component>
             </konva-layer>
 
-            <konva-layer ref="transformLayer">
+            <konva-layer>
               <Transformer
                 :selectedNodeIds="selectedNodeIds"
                 :getStage="getStage"
@@ -79,7 +81,7 @@ const isSelecting = ref(false) // 是否正在选择
 const stageConfig = {
   width: 1920,
   height: 1080,
-  draggable: true,
+  draggable: false,
   scaleX: 1,
   scaleY: 1,
 }
@@ -109,14 +111,6 @@ const getElementComponent = (type) => {
   // 根据类型返回对应的组件, 暂时还不需要改变
   return type
 }
-
-// // 处理节点拖拽结束事件
-// const handleNodeDragEnd = (data) => {
-//   updateNode(data.config.id, {
-//     x: data.config.x,
-//     y: data.config.y,
-//   })
-// }
 
 // 拖拽处理函数
 const handleDragOver = (event) => {
@@ -172,6 +166,26 @@ const handleDrop = (event) => {
   } catch (error) {
     console.error('拖放处理失败:', error)
   }
+}
+
+const handleNodeDragstart = (e) => {
+  // 如果当前工具是选择工具，则允许拖拽
+  // if (isSelectMode.value) {
+  //   e.target.draggable(true)
+  // } else {
+  //   e.target.draggable(false)
+  // }
+}
+const handleNodeDragend = (e) => {
+  // 统一由 transformer 处理拖拽结束事件
+  // console.log('handleNodeDragend', e)
+  // updateNode(e.target.id(), {
+  //   x: e.target.x(),
+  //   y: e.target.y(),
+  // })
+}
+const handleStageDragend = (e) => {
+  console.log('handleStageDragend', e)
 }
 
 onMounted(() => {

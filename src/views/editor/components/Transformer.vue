@@ -4,6 +4,7 @@
     ref="transformer"
     :config="transformerConfig"
     @transformend="handleTransformEnd"
+    @dragend="handleDragEnd"
   />
 </template>
 
@@ -100,9 +101,18 @@ const transformerConfig = {
 const handleTransformEnd = (e) => {
   const tr = getTransformer()
   tr?.nodes().forEach((node) => {
-    const element = node.getAttrs()
-    console.log(element)
-    updateNode(node.id(), element)
+    const newNodeAttrs = node.getAttrs()
+    updateNode(node.id(), newNodeAttrs)
+  })
+}
+
+// // 处理节点拖拽结束事件
+const handleDragEnd = (e) => {
+  console.log(e)
+  const tr = getTransformer()
+  tr?.nodes().forEach((node) => {
+    const positions = { x: node.x(), y: node.y() }
+    updateNode(node.id(), positions)
   })
 }
 </script>
