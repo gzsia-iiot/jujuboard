@@ -7,7 +7,14 @@
       <ar-layout-sider>
         <ComponentPanel></ComponentPanel>
       </ar-layout-sider>
-      <ar-layout-content class="bg-black">
+      <ar-layout-content class="bg-gray-100 relative">
+        <div class="toolbar absolute top-1 left-1 right-1 h-10 bg-white rounded z-50">
+          <ToolBar
+            :getStage="getStage"
+            :getMainLayer="getMainLayer"
+            v-model:scale="scale"
+          ></ToolBar>
+        </div>
         <div
           class="w-full h-full overflow-auto"
           @drop="handleDrop"
@@ -16,7 +23,13 @@
           @dragleave="handleDragLeave"
           :class="{ 'drag-over': isDragOver }"
         >
-          <konva-stage v-if="isReady" ref="stage" :config="stageConfig" @click="handleStageClick">
+          <konva-stage
+            v-if="isReady"
+            ref="stage"
+            :config="stageConfig"
+            @click="handleStageClick"
+            @wheel="handleWheel"
+          >
             <konva-layer ref="mainLayer">
               <component
                 v-for="(item, index) in nodeList"
@@ -54,6 +67,7 @@ import ComponentPanel from './component-panel/ComponentPanel.vue'
 import PropertyPanel from './property-panel/PropertyPanel.vue'
 import { useNodes } from './config/nodes'
 import Transformer from './components/Transformer.vue'
+import ToolBar from './components/ToolBar.vue'
 
 // 使用节点管理组合式函数
 const { nodeList, addNode, updateNode } = useNodes()
@@ -186,6 +200,41 @@ const handleNodeDragend = (e) => {
 }
 const handleStageDragend = (e) => {
   console.log('handleStageDragend', e)
+}
+
+const scale = ref(1)
+const minScale = 0.2
+const maxScale = 10
+
+const handleWheel = (e) => {
+  e.evt.preventDefault()
+  if (!e.evt.ctrlKey) {
+    return
+  }
+  const stage = getStage()
+  let oldScale = stage.scaleX()
+  let pointer = stage.getPointerPosition()
+  if (!pointer) return
+
+  let mousePointTo = {
+    x: (pointer.x - stage.x()) / oldScale,
+    y: (pointer.y - stage.y()) / oldScale,
+  }
+  let direction = e.evt.deltaY < 0 ? 1 : -1
+  let scaleBy = 1.05
+  let newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
+
+  if (newScale < minScale || newScale > maxScale) {
+    return
+  }
+
+  stage.scale({ x: newScale, y: newScale })
+  let newPos = {
+    x: pointer.x - mousePointTo.x * newScale,
+    y: pointer.y - mousePointTo.y * newScale,
+  }
+  stage.position(newPos)
+  scale.value = newScale
 }
 
 onMounted(() => {
