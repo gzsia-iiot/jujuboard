@@ -1,14 +1,14 @@
 import { ref, readonly, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { getUUID } from '@/utils'
-import { CommandHistory } from '@/views/editor/commands/CommandHistory.js'
+import { useEditorHistoryStore } from '@/store/modules/useEditorHistory'
 import {
   AddNodeCommand,
   RemoveNodeCommand,
   UpdateNodeCommand,
   DuplicateNodeCommand,
   ChangeNodeLayerCommand,
-} from '@/views/editor/commands/NodeCommands.js'
+} from '@/views/editor/commands/NodeCommands'
 
 // 常量定义
 const DEFAULT_NODE_PROPS = {
@@ -73,7 +73,8 @@ const calculateNewLayerIndex = (currentIndex, direction, maxIndex) => {
 
 export const useEditorNodesStore = defineStore('editor-nodes', () => {
   const nodes = ref([...EXAMPLE_NODES])
-  const commandHistory = new CommandHistory()
+
+  const historyStore = useEditorHistoryStore()
 
   // 基础查询
   const findNode = (id) => nodes.value.find((n) => n.id === id)
@@ -184,39 +185,32 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     changeNodeLayer,
   }
 
-  // 历史记录操作
-  const executeCommand = (command) => commandHistory.executeCommand(command)
-  const undo = () => commandHistory.undo()
-  const redo = () => commandHistory.redo()
-  const setSavePoint = () => commandHistory.setSavePoint()
-  const clearHistory = () => commandHistory.clear()
-
   // 带历史记录的操作
   const addNodeWithHistory = (element, position) => {
     const command = new AddNodeCommand(commandManager, { element, position })
-    executeCommand(command)
+    historyStore.executeCommand(command)
     return command.nodeId
   }
 
   const removeNodeWithHistory = (id) => {
     const command = new RemoveNodeCommand(commandManager, id)
-    executeCommand(command)
+    historyStore.executeCommand(command)
   }
 
   const updateNodeWithHistory = (id, newProps) => {
     const command = new UpdateNodeCommand(commandManager, id, newProps)
-    executeCommand(command)
+    historyStore.executeCommand(command)
   }
 
   const duplicateNodeWithHistory = (id) => {
     const command = new DuplicateNodeCommand(commandManager, id)
-    executeCommand(command)
+    historyStore.executeCommand(command)
     return command.newNodeId
   }
 
   const changeNodeLayerWithHistory = (id, direction) => {
     const command = new ChangeNodeLayerCommand(commandManager, id, direction)
-    executeCommand(command)
+    historyStore.executeCommand(command)
   }
 
   return {
@@ -246,18 +240,5 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     removeNodeWithHistory,
     duplicateNodeWithHistory,
     changeNodeLayerWithHistory,
-
-    // 历史记录管理
-    undo,
-    redo,
-    canUndo,
-    canRedo,
-    historyInfo,
-    hasUnsavedChanges,
-    setSavePoint,
-    clearHistory,
-    getHistory: () => commandHistory.getHistory(),
-    getHistoryInfo: () => commandHistory.getHistoryInfo(),
-    checkUnsavedChanges: () => commandHistory.hasUnsavedChanges(),
   }
 })
