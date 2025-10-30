@@ -43,9 +43,14 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useElements } from '../config/elements'
+import { useEditorElementsStore } from '@/store/modules/useEditorElements'
 
-const { elementsCategoryFilterMap: categoryElements, searchElements } = useElements()
+const {
+  elements,
+  elementsCategoryFilterMap: categoryElements,
+  searchElements,
+} = useEditorElementsStore()
+
 const activeCategoryKeys = ref(['public'])
 
 const searchQuery = ref('')

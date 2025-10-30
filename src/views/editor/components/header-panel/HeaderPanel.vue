@@ -22,22 +22,26 @@
           </ar-doption>
         </template>
       </ar-dropdown>
+      <ImportFileJSON v-model:visible="jsonUploadVisible" @change="handleImportJSON" />
     </div>
-    <div></div>
-    <ImportFileJSON v-model:visible="jsonUploadVisible" @change="handleImportJSON" />
+    <div>
+      <ToolBar></ToolBar>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { useNodes } from '../config/nodes'
+import { ref } from 'vue'
 import { IconDown, IconUp, IconDownload, IconImport } from '@arco-design/web-vue/es/icon'
-import ImportFileJSON from './components/ImportFileJSON.vue'
+import ImportFileJSON from './ImportFileJSON.vue'
+import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
+import ToolBar from './ToolBar.vue'
 
-const { nodeList } = useNodes()
+const editorStore = useEditorNodesStore()
 
 const handleSelect = (value) => {
   if (value === 'export-json') {
-    const json = JSON.stringify(nodeList.value, null, 2)
+    const json = JSON.stringify(editorStore.nodeList, null, 2)
     const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
 
@@ -56,7 +60,7 @@ const handleSelect = (value) => {
 const jsonUploadVisible = ref(false)
 const handleImportJSON = (json) => {
   if (json && Array.isArray(json)) {
-    nodeList.value = json
+    editorStore.importNodes(json)
   } else {
     console.error('导入的 JSON 数据格式不正确')
   }

@@ -10,9 +10,11 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, useTemplateRef } from 'vue'
-import { useNodes } from '../config/nodes'
+import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 
-const { updateNode } = useNodes()
+// 使用节点管理 store
+const nodeManager = useEditorNodesStore()
+const { updateNodeWithHistory } = nodeManager
 
 const { selectedNodeIds, getStage, getMainLayer } = defineProps({
   selectedNodeIds: {
@@ -102,7 +104,7 @@ const handleTransformEnd = (e) => {
   const tr = getTransformer()
   tr?.nodes().forEach((node) => {
     const newNodeAttrs = node.getAttrs()
-    updateNode(node.id(), newNodeAttrs)
+    updateNodeWithHistory(node.id(), newNodeAttrs)
   })
 }
 
@@ -112,7 +114,7 @@ const handleDragEnd = (e) => {
   const tr = getTransformer()
   tr?.nodes().forEach((node) => {
     const positions = { x: node.x(), y: node.y() }
-    updateNode(node.id(), positions)
+    updateNodeWithHistory(node.id(), positions)
   })
 }
 </script>

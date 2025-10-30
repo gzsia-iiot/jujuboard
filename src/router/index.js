@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Editor from '@/views/editor/Index.vue'
+import Editor from '@/views/editor/Workspace.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
