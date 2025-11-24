@@ -59,33 +59,17 @@
       </div>
     </div>
 
-    <!-- 视图控制 -->
+    <!-- 背景颜色 -->
     <div class="mt-6">
-      <h4 class="text-sm font-medium text-gray-700 mb-2">视图控制</h4>
-      <div class="space-y-2">
-        <ar-button size="small" @click="centerCanvas" class="w-full">
-          <icon-eye />
-          居中显示
-        </ar-button>
-        <ar-button size="small" @click="zoomToFit" class="w-full">
-          <icon-fullscreen />
-          适合窗口
-        </ar-button>
-        <ar-button size="small" @click="zoomToActualSize" class="w-full"> 实际大小 </ar-button>
-        <ar-button size="small" @click="resetCanvas" class="w-full">
-          <icon-refresh />
-          重置视图
-        </ar-button>
-      </div>
-    </div>
-
-    <!-- 缩放信息 -->
-    <div class="mt-6">
-      <h4 class="text-sm font-medium text-gray-700 mb-2">缩放信息</h4>
-      <div class="text-xs text-gray-500 space-y-1">
-        <div>当前缩放: {{ Math.round(scale * 100) }}%</div>
-        <div>画布位置: ({{ Math.round(stagePosition.x) }}, {{ Math.round(stagePosition.y) }})</div>
-        <div>容器尺寸: {{ canvasState.containerWidth }}×{{ canvasState.containerHeight }}</div>
+      <h4 class="text-sm font-medium text-gray-700 mb-2">背景</h4>
+      <div class="flex items-center justify-between">
+        <label class="text-sm text-gray-600">画布背景色</label>
+        <input
+          type="color"
+          v-model="themeSettings.canvasBackground"
+          aria-label="Canvas background color"
+          class="w-10 h-8 p-0 border-0"
+        />
       </div>
     </div>
 
@@ -105,41 +89,12 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { IconEye, IconFullscreen, IconRefresh } from '@arco-design/web-vue/es/icon'
+import { storeToRefs } from 'pinia'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
-
-const props = defineProps({
-  getStage: {
-    type: Function,
-    required: true,
-  },
-})
-
-const emit = defineEmits([
-  'centerCanvas',
-  'zoomToFit',
-  'zoomToActualSize',
-  'resetCanvas',
-  'setCanvasSize',
-])
 
 // 使用编辑器设置 store
 const settingsStore = useEditorSettingsStore()
-const { canvasState, scale } = settingsStore
-
-// 计算舞台位置
-const stagePosition = computed(() => {
-  const stage = props.getStage?.()
-  if (!stage) return { x: 0, y: 0 }
-  return stage.position()
-})
-
-// 事件处理
-const centerCanvas = () => emit('centerCanvas')
-const zoomToFit = () => emit('zoomToFit')
-const zoomToActualSize = () => emit('zoomToActualSize')
-const resetCanvas = () => emit('resetCanvas')
+const { canvasState, scale, themeSettings } = storeToRefs(settingsStore)
 
 const setCanvasSize = (width, height) => {
   settingsStore.setCanvasSize(width, height)
