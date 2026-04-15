@@ -91,7 +91,7 @@ const props = defineProps({
 // 使用编辑器设置 store
 const settingsStore = useEditorSettingsStore()
 const { MIN_SCALE, MAX_SCALE, SCALE_STEP } = settingsStore
-const scale = computed(() => settingsStore.scale)
+const scaleValue = computed(() => settingsStore.scale)
 
 // 使用节点管理 store
 const nodeStore = useEditorNodesStore()
@@ -120,21 +120,31 @@ const handleSave = () => {
 // 格式化函数
 const formatter = computed(() => {
   // 直接使用store中的scale值
-  const scale = settingsStore.scale
-  if (!isFinite(scale) || scale <= 0) {
+  const currentScale = scaleValue.value
+  if (!isFinite(currentScale) || currentScale <= 0) {
     return '100%' // 默认值
   }
-  return `${Math.round(scale * 100)}%`
+  return `${Math.round(currentScale * 100)}%`
 })
 
 // 缩放操作方法
 const zoomIn = () => {
-  const newScale = Math.min(MAX_SCALE, scale + SCALE_STEP)
+  if (props.canvasControls?.zoomIn) {
+    props.canvasControls.zoomIn()
+    return
+  }
+
+  const newScale = Math.min(MAX_SCALE, scaleValue.value + SCALE_STEP)
   settingsStore.setScale(newScale)
 }
 
 const zoomOut = () => {
-  const newScale = Math.max(MIN_SCALE, scale - SCALE_STEP)
+  if (props.canvasControls?.zoomOut) {
+    props.canvasControls.zoomOut()
+    return
+  }
+
+  const newScale = Math.max(MIN_SCALE, scaleValue.value - SCALE_STEP)
   settingsStore.setScale(newScale)
 }
 
@@ -145,12 +155,22 @@ const zoomToFit = () => {
 }
 
 const zoomToActualSize = () => {
+  if (props.canvasControls?.zoomToActualSize) {
+    props.canvasControls.zoomToActualSize()
+    return
+  }
+
   settingsStore.setScale(1)
 }
 
 const setScalePercent = (percent) => {
   const newScale = percent / 100
   if (isFinite(newScale) && newScale > 0) {
+    if (props.canvasControls?.setScale) {
+      props.canvasControls.setScale(newScale)
+      return
+    }
+
     settingsStore.setScale(newScale)
   }
 }

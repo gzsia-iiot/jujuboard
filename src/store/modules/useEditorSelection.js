@@ -31,6 +31,10 @@ export const useEditorSelectionStore = defineStore('editor-selection', () => {
     selectedIds.value = []
   }
 
+  const setSelectedIds = (ids) => {
+    selectedIds.value = Array.isArray(ids) ? [...new Set(ids.filter(Boolean))] : []
+  }
+
   // 检查是否选中
   const isSelected = (id) => selectedIds.value.includes(id)
 
@@ -42,6 +46,7 @@ export const useEditorSelectionStore = defineStore('editor-selection', () => {
     select,
     toggle,
     clear,
+    setSelectedIds,
     isSelected,
   }
 })

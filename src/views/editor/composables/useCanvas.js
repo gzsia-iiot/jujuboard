@@ -1,4 +1,5 @@
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 
 /**
@@ -7,6 +8,7 @@ import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
  */
 export function useCanvas(getStage, getMainLayer) {
   const settingsStore = useEditorSettingsStore()
+  const { scale, showCanvasBounds } = storeToRefs(settingsStore)
 
   // 从 store 中获取状态和常量
   const {
@@ -17,20 +19,40 @@ export function useCanvas(getStage, getMainLayer) {
     MIN_SCALE,
     MAX_SCALE,
     SCALE_STEP,
-    showCanvasBounds,
     setScale: storeSetScale,
-    syncScaleFromStage,
     updateContainerSize,
   } = settingsStore
+
+  const VIEWPORT_PADDING = 240
+  let drawFrameId = 0
 
   // ========== 交互状态 ==========
   const interactionState = ref({
     isPanning: false,
     isSpacePressed: false,
+    allowPanInertia: false,
     panStart: { x: 0, y: 0 },
     stageStartPos: { x: 0, y: 0 },
+    panVelocity: { x: 0, y: 0 },
+    lastPanPoint: { x: 0, y: 0 },
+    lastPanTimestamp: 0,
     lastPointerPos: { x: 0, y: 0 },
   })
+
+  const touchState = ref({
+    isPinching: false,
+    pinchDistance: 0,
+    pinchScale: 1,
+    pinchCenter: { x: 0, y: 0 },
+    pinchAnchor: { x: 0, y: 0 },
+  })
+
+  const inertiaState = {
+    frameId: 0,
+    velocityX: 0,
+    velocityY: 0,
+    lastTime: 0,
+  }
 
   // ========== 计算属性 ==========
   const canvasBoundsStyle = computed(() => {
@@ -105,20 +127,308 @@ export function useCanvas(getStage, getMainLayer) {
     return `Position: (${posX}, ${posY}) | Scale: ${scalePercent}%`
   })
 
+  const requestStageDraw = () => {
+    if (drawFrameId) return
+
+    drawFrameId = window.requestAnimationFrame(() => {
+      drawFrameId = 0
+      const stage = getStage?.()
+      stage?.batchDraw()
+    })
+  }
+
+  const getContainerSize = () => ({
+    width: Math.max(1, canvasState.containerWidth || 1),
+    height: Math.max(1, canvasState.containerHeight || 1),
+  })
+
+  const getViewportPadding = (scaleValue) => {
+    const safeScale = Number.isFinite(scaleValue) && scaleValue > 0 ? scaleValue : scale.value || 1
+    return Math.max(80, VIEWPORT_PADDING * Math.min(1, safeScale))
+  }
+
+  const clampStagePosition = (position, scaleValue = scale.value || 1) => {
+    const { width: containerWidth, height: containerHeight } = getContainerSize()
+    const scaledCanvasWidth = CANVAS_WIDTH * scaleValue
+    const scaledCanvasHeight = CANVAS_HEIGHT * scaleValue
+    const padding = getViewportPadding(scaleValue)
+
+    let minX = containerWidth - scaledCanvasWidth - padding
+    let maxX = padding
+    let minY = containerHeight - scaledCanvasHeight - padding
+    let maxY = padding
+
+    if (scaledCanvasWidth <= containerWidth) {
+      const centeredX = (containerWidth - scaledCanvasWidth) / 2
+      minX = centeredX - padding
+      maxX = centeredX + padding
+    }
+
+    if (scaledCanvasHeight <= containerHeight) {
+      const centeredY = (containerHeight - scaledCanvasHeight) / 2
+      minY = centeredY - padding
+      maxY = centeredY + padding
+    }
+
+    return {
+      x: Math.min(maxX, Math.max(minX, position.x)),
+      y: Math.min(maxY, Math.max(minY, position.y)),
+    }
+  }
+
+  const applyViewport = ({ nextScale = null, nextPosition = null, centerPoint = null } = {}) => {
+    const stage = getStage?.()
+    if (!stage) return
+
+    const currentScale = stage.scaleX() || scale.value || 1
+    const targetScale = Math.max(
+      MIN_SCALE,
+      Math.min(MAX_SCALE, Number.isFinite(nextScale) && nextScale > 0 ? nextScale : currentScale),
+    )
+
+    let targetPosition =
+      nextPosition && Number.isFinite(nextPosition.x) && Number.isFinite(nextPosition.y)
+        ? { ...nextPosition }
+        : { ...stage.position() }
+
+    if (centerPoint && Number.isFinite(centerPoint.x) && Number.isFinite(centerPoint.y)) {
+      const anchorPoint = {
+        x: (centerPoint.x - stage.x()) / currentScale,
+        y: (centerPoint.y - stage.y()) / currentScale,
+      }
+
+      targetPosition = {
+        x: centerPoint.x - anchorPoint.x * targetScale,
+        y: centerPoint.y - anchorPoint.y * targetScale,
+      }
+    }
+
+    const clampedPosition = clampStagePosition(targetPosition, targetScale)
+
+    if (Math.abs(targetScale - currentScale) > 0.0001) {
+      stage.scale({ x: targetScale, y: targetScale })
+      storeSetScale(targetScale)
+    }
+
+    stage.position(clampedPosition)
+    requestStageDraw()
+  }
+
+  const zoomAroundPoint = (targetScale, centerPoint) => {
+    applyViewport({ nextScale: targetScale, centerPoint })
+  }
+
+  const normalizeWheelDelta = (event) => {
+    const { height: containerHeight } = getContainerSize()
+    const modeFactor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? containerHeight : 1
+
+    return {
+      x: event.deltaX * modeFactor,
+      y: event.deltaY * modeFactor,
+    }
+  }
+
+  const getTouchDistance = (touches) => {
+    if (touches.length < 2) return 0
+
+    const [firstTouch, secondTouch] = touches
+    return Math.hypot(
+      secondTouch.clientX - firstTouch.clientX,
+      secondTouch.clientY - firstTouch.clientY,
+    )
+  }
+
+  const getTouchCenter = (touches) => {
+    if (touches.length === 0) {
+      return { x: 0, y: 0 }
+    }
+
+    if (touches.length === 1) {
+      return { x: touches[0].clientX, y: touches[0].clientY }
+    }
+
+    const [firstTouch, secondTouch] = touches
+    return {
+      x: (firstTouch.clientX + secondTouch.clientX) / 2,
+      y: (firstTouch.clientY + secondTouch.clientY) / 2,
+    }
+  }
+
+  const resetPanVelocity = (point) => {
+    interactionState.value.panVelocity = { x: 0, y: 0 }
+    interactionState.value.lastPanPoint = { ...point }
+    interactionState.value.lastPanTimestamp = performance.now()
+  }
+
+  const trackPanVelocity = (point) => {
+    const now = performance.now()
+    const elapsed = now - interactionState.value.lastPanTimestamp
+
+    if (!elapsed || elapsed <= 0) {
+      interactionState.value.lastPanPoint = { ...point }
+      interactionState.value.lastPanTimestamp = now
+      return
+    }
+
+    const sampleVelocity = {
+      x: (point.x - interactionState.value.lastPanPoint.x) / elapsed,
+      y: (point.y - interactionState.value.lastPanPoint.y) / elapsed,
+    }
+
+    interactionState.value.panVelocity = {
+      x: interactionState.value.panVelocity.x * 0.65 + sampleVelocity.x * 0.35,
+      y: interactionState.value.panVelocity.y * 0.65 + sampleVelocity.y * 0.35,
+    }
+    interactionState.value.lastPanPoint = { ...point }
+    interactionState.value.lastPanTimestamp = now
+  }
+
+  const stopInertiaPan = () => {
+    if (inertiaState.frameId) {
+      window.cancelAnimationFrame(inertiaState.frameId)
+      inertiaState.frameId = 0
+    }
+
+    inertiaState.velocityX = 0
+    inertiaState.velocityY = 0
+    inertiaState.lastTime = 0
+  }
+
+  const startInertiaPan = () => {
+    const stage = getStage?.()
+    if (!stage) return
+
+    const speed = Math.hypot(
+      interactionState.value.panVelocity.x,
+      interactionState.value.panVelocity.y,
+    )
+
+    if (speed < 0.02) return
+
+    stopInertiaPan()
+    inertiaState.velocityX = interactionState.value.panVelocity.x * 16
+    inertiaState.velocityY = interactionState.value.panVelocity.y * 16
+    inertiaState.lastTime = performance.now()
+
+    const tick = () => {
+      const activeStage = getStage?.()
+      if (!activeStage) {
+        stopInertiaPan()
+        return
+      }
+
+      const now = performance.now()
+      const elapsed = Math.min(32, now - inertiaState.lastTime || 16)
+      inertiaState.lastTime = now
+
+      const beforePosition = activeStage.position()
+      applyViewport({
+        nextPosition: {
+          x: beforePosition.x + inertiaState.velocityX * (elapsed / 16),
+          y: beforePosition.y + inertiaState.velocityY * (elapsed / 16),
+        },
+      })
+
+      const afterPosition = activeStage.position()
+      const movedDistance = Math.hypot(
+        afterPosition.x - beforePosition.x,
+        afterPosition.y - beforePosition.y,
+      )
+
+      const decay = Math.pow(0.9, elapsed / 16)
+      inertiaState.velocityX *= decay
+      inertiaState.velocityY *= decay
+
+      if (Math.hypot(inertiaState.velocityX, inertiaState.velocityY) < 0.2 || movedDistance < 0.1) {
+        stopInertiaPan()
+        return
+      }
+
+      inertiaState.frameId = window.requestAnimationFrame(tick)
+    }
+
+    inertiaState.frameId = window.requestAnimationFrame(tick)
+  }
+
+  const zoomToRect = (rect, options = {}) => {
+    const { padding = 80, maxScale = MAX_SCALE } = options
+
+    if (
+      !rect ||
+      !Number.isFinite(rect.x) ||
+      !Number.isFinite(rect.y) ||
+      !Number.isFinite(rect.width) ||
+      !Number.isFinite(rect.height) ||
+      rect.width <= 0 ||
+      rect.height <= 0
+    ) {
+      return false
+    }
+
+    const { width: containerWidth, height: containerHeight } = getContainerSize()
+    const availableWidth = Math.max(1, containerWidth - padding * 2)
+    const availableHeight = Math.max(1, containerHeight - padding * 2)
+    const targetScale = Math.max(
+      MIN_SCALE,
+      Math.min(maxScale, Math.min(availableWidth / rect.width, availableHeight / rect.height)),
+    )
+
+    const targetPosition = {
+      x: (containerWidth - rect.width * targetScale) / 2 - rect.x * targetScale,
+      y: (containerHeight - rect.height * targetScale) / 2 - rect.y * targetScale,
+    }
+
+    applyViewport({ nextScale: targetScale, nextPosition: targetPosition })
+    return true
+  }
+
+  const panToRect = (rect) => {
+    if (
+      !rect ||
+      !Number.isFinite(rect.x) ||
+      !Number.isFinite(rect.y) ||
+      !Number.isFinite(rect.width) ||
+      !Number.isFinite(rect.height) ||
+      rect.width <= 0 ||
+      rect.height <= 0
+    ) {
+      return false
+    }
+
+    const { width: containerWidth, height: containerHeight } = getContainerSize()
+    const currentScale = scale.value || 1
+    const targetPosition = {
+      x: containerWidth / 2 - (rect.x + rect.width / 2) * currentScale,
+      y: containerHeight / 2 - (rect.y + rect.height / 2) * currentScale,
+    }
+
+    applyViewport({ nextPosition: targetPosition })
+    return true
+  }
+
+  const isTouchOnInteractiveNode = (event) => {
+    const stage = getStage?.()
+    if (!stage) return false
+
+    stage.setPointersPositions(event)
+    const pointer = stage.getPointerPosition()
+    if (!pointer) return false
+
+    const hitNode = stage.getIntersection(pointer)
+    return Boolean(hitNode && hitNode !== stage && hitNode.getParent?.() !== stage)
+  }
+
   // ========== 缩放相关方法 ==========
-  // 简化的缩放方法，直接调用store
   const setScale = (newScale, centerPoint = null) => {
-    storeSetScale(newScale)
+    applyViewport({ nextScale: newScale, centerPoint })
   }
 
   const zoomIn = (centerPoint = null) => {
-    const currentScale = settingsStore.scale.value
-    storeSetScale(currentScale + SCALE_STEP)
+    setScale(scale.value + SCALE_STEP, centerPoint)
   }
 
   const zoomOut = (centerPoint = null) => {
-    const currentScale = settingsStore.scale.value
-    storeSetScale(currentScale - SCALE_STEP)
+    setScale(scale.value - SCALE_STEP, centerPoint)
   }
 
   const zoomToFit = () => {
@@ -153,19 +463,15 @@ export function useCanvas(getStage, getMainLayer) {
       const optimalScale = Math.min(scaleX, scaleY)
       const finalScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, optimalScale))
 
-      storeSetScale(finalScale)
+      const targetPosition = {
+        x: (canvasState.containerWidth - contentWidth * finalScale) / 2 - box.x * finalScale,
+        y: (canvasState.containerHeight - contentHeight * finalScale) / 2 - box.y * finalScale,
+      }
 
-      // 居中显示内容
-      nextTick(() => {
-        const newBox = mainLayer.getClientRect()
-        const centerX = (canvasState.containerWidth - newBox.width) / 2 - newBox.x
-        const centerY = (canvasState.containerHeight - newBox.height) / 2 - newBox.y
-
-        stage.position({ x: centerX, y: centerY })
-      })
+      applyViewport({ nextScale: finalScale, nextPosition: targetPosition })
     } catch (error) {
       console.error('缩放到适合时出错:', error)
-      storeSetScale(1)
+      setScale(1)
       nextTick(() => {
         centerCanvas()
       })
@@ -173,42 +479,37 @@ export function useCanvas(getStage, getMainLayer) {
   }
 
   const zoomToActualSize = () => {
-    storeSetScale(1)
-    nextTick(() => {
-      centerCanvas()
-    })
+    setScale(1)
+    centerCanvas()
   }
 
   // 以视口中心为基准缩放
   const zoomToCenter = (newScale) => {
-    storeSetScale(newScale)
+    const { width, height } = getContainerSize()
+    setScale(newScale, {
+      x: width / 2,
+      y: height / 2,
+    })
   }
 
   // ========== 画布位置相关方法 ==========
   const centerCanvas = () => {
-    const stage = getStage?.()
-    if (!stage) return
-
     const containerWidth = canvasState.containerWidth || 1200
     const containerHeight = canvasState.containerHeight || 800
-    const currentScale = settingsStore.scale.value
+    const currentScale = scale.value || 1
     const canvasWidth = CANVAS_WIDTH * currentScale
     const canvasHeight = CANVAS_HEIGHT * currentScale
 
-    const x = (containerWidth - canvasWidth) / 2
-    const y = (containerHeight - canvasHeight) / 2
-
-    // 验证位置值
-    if (isFinite(x) && isFinite(y)) {
-      stage.position({ x, y })
-    }
+    applyViewport({
+      nextPosition: {
+        x: (containerWidth - canvasWidth) / 2,
+        y: (containerHeight - canvasHeight) / 2,
+      },
+    })
   }
 
   const panToPosition = (x, y) => {
-    const stage = getStage?.()
-    if (!stage) return
-
-    stage.position({ x, y })
+    applyViewport({ nextPosition: { x, y } })
   }
 
   const panBy = (deltaX, deltaY) => {
@@ -216,9 +517,11 @@ export function useCanvas(getStage, getMainLayer) {
     if (!stage) return
 
     const currentPos = stage.position()
-    stage.position({
-      x: currentPos.x + deltaX,
-      y: currentPos.y + deltaY,
+    applyViewport({
+      nextPosition: {
+        x: currentPos.x + deltaX,
+        y: currentPos.y + deltaY,
+      },
     })
   }
 
@@ -294,6 +597,7 @@ export function useCanvas(getStage, getMainLayer) {
   }
 
   const resetCanvas = () => {
+    stopInertiaPan()
     storeSetScale(1)
     centerCanvas()
     canvasState.isPanning = false
@@ -335,20 +639,26 @@ export function useCanvas(getStage, getMainLayer) {
   }
 
   // ========== 平移操作 ==========
-  const startPanning = (event) => {
+  const startPanning = (event, options = {}) => {
     const stage = getStage?.()
     if (!stage) return
 
+    stopInertiaPan()
+
     interactionState.value.isPanning = true
+    canvasState.isPanning = true
+    interactionState.value.allowPanInertia = Boolean(options.allowInertia)
     interactionState.value.panStart = { x: event.clientX, y: event.clientY }
     interactionState.value.stageStartPos = { ...stage.position() }
+    resetPanVelocity({ x: event.clientX, y: event.clientY })
 
     // 添加全局事件监听
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
+    if (options.bindDocumentListeners !== false) {
+      document.addEventListener('mousemove', handleMouseMove)
+      document.addEventListener('mouseup', handleMouseUp)
+    }
 
-    // 更改光标样式
-    document.body.style.cursor = 'grabbing'
+    requestStageDraw()
   }
 
   const doPanning = (event) => {
@@ -358,21 +668,36 @@ export function useCanvas(getStage, getMainLayer) {
     const deltaX = event.clientX - interactionState.value.panStart.x
     const deltaY = event.clientY - interactionState.value.panStart.y
 
-    stage.position({
-      x: interactionState.value.stageStartPos.x + deltaX,
-      y: interactionState.value.stageStartPos.y + deltaY,
+    applyViewport({
+      nextPosition: {
+        x: interactionState.value.stageStartPos.x + deltaX,
+        y: interactionState.value.stageStartPos.y + deltaY,
+      },
     })
+
+    trackPanVelocity({ x: event.clientX, y: event.clientY })
   }
 
-  const stopPanning = () => {
+  const stopPanning = (options = {}) => {
     interactionState.value.isPanning = false
+    canvasState.isPanning = false
+
+    const allowInertia =
+      options.allowInertia !== undefined
+        ? options.allowInertia
+        : interactionState.value.allowPanInertia
+
+    interactionState.value.allowPanInertia = false
 
     // 移除全局事件监听
-    document.removeEventListener('mousemove', handleMouseMove)
-    document.removeEventListener('mouseup', handleMouseUp)
+    if (options.unbindDocumentListeners !== false) {
+      document.removeEventListener('mousemove', handleMouseMove)
+      document.removeEventListener('mouseup', handleMouseUp)
+    }
 
-    // 恢复光标样式
-    document.body.style.cursor = 'default'
+    if (allowInertia) {
+      startInertiaPan()
+    }
   }
 
   // ========== 滚轮缩放 ==========
@@ -394,10 +719,9 @@ export function useCanvas(getStage, getMainLayer) {
     const pointer = stage.getPointerPosition()
     if (!pointer) return
 
-    const direction = event.evt.deltaY < 0 ? 1 : -1
-    const scaleBy = 1.05
     const oldScale = stage.scaleX()
-    let newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
+    const delta = normalizeWheelDelta(event.evt)
+    let newScale = oldScale * Math.exp(-delta.y * 0.0015)
 
     // 限制缩放范围
     newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newScale))
@@ -405,43 +729,14 @@ export function useCanvas(getStage, getMainLayer) {
     // 避免无意义的微小变化
     if (Math.abs(newScale - oldScale) < 0.001) return
 
-    // 直接设置store中的缩放值，watch会处理stage的更新
-    // 但是需要手动处理以鼠标位置为中心的缩放逻辑
-    const centerX = isFinite(pointer.x) ? pointer.x : canvasState.containerWidth / 2
-    const centerY = isFinite(pointer.y) ? pointer.y : canvasState.containerHeight / 2
-
-    const mousePointTo = {
-      x: (centerX - stage.x()) / oldScale,
-      y: (centerY - stage.y()) / oldScale,
-    }
-
-    stage.scale({ x: newScale, y: newScale })
-
-    const newPos = {
-      x: centerX - mousePointTo.x * newScale,
-      y: centerY - mousePointTo.y * newScale,
-    }
-
-    // 验证新位置
-    if (isFinite(newPos.x) && isFinite(newPos.y)) {
-      stage.position(newPos)
-    }
-
-    // 同步到store
-    storeSetScale(newScale)
+    zoomAroundPoint(newScale, pointer)
   }
 
   const handlePanWheel = (event) => {
-    const stage = getStage?.()
-    if (!stage) return
+    const delta = normalizeWheelDelta(event.evt)
+    const horizontalDelta = event.evt.shiftKey && Math.abs(delta.x) < 1 ? delta.y : delta.x
 
-    const currentPos = stage.position()
-    const panSpeed = 1
-
-    stage.position({
-      x: currentPos.x - event.evt.deltaX * panSpeed,
-      y: currentPos.y - event.evt.deltaY * panSpeed,
-    })
+    panBy(-horizontalDelta, -delta.y)
   }
 
   // ========== 键盘事件处理 ==========
@@ -460,7 +755,6 @@ export function useCanvas(getStage, getMainLayer) {
         if (!event.repeat) {
           event.preventDefault()
           interactionState.value.isSpacePressed = true
-          document.body.style.cursor = 'grab'
         }
         break
 
@@ -515,44 +809,120 @@ export function useCanvas(getStage, getMainLayer) {
       case 'Space':
         event.preventDefault()
         interactionState.value.isSpacePressed = false
-        if (!interactionState.value.isPanning) {
-          document.body.style.cursor = 'default'
-        }
         break
     }
   }
 
   // ========== 触摸事件处理 ==========
   const handleTouchStart = (event) => {
-    if (event.touches.length === 1) {
-      // 单指平移
-      const touch = event.touches[0]
-      startPanning({
-        clientX: touch.clientX,
-        clientY: touch.clientY,
-        preventDefault: () => event.preventDefault(),
-      })
-    } else if (event.touches.length === 2) {
-      // 双指缩放
+    stopInertiaPan()
+
+    if (event.touches.length === 2) {
+      if (interactionState.value.isPanning) {
+        stopPanning({ allowInertia: false, unbindDocumentListeners: false })
+      }
+
+      const stage = getStage?.()
+      if (!stage) return
+
+      const center = getTouchCenter(event.touches)
+      const distance = getTouchDistance(event.touches)
+      const currentScale = stage.scaleX() || scale.value || 1
+
       event.preventDefault()
-      // TODO: 实现双指缩放逻辑
+      touchState.value = {
+        isPinching: true,
+        pinchDistance: Math.max(distance, 1),
+        pinchScale: currentScale,
+        pinchCenter: center,
+        pinchAnchor: {
+          x: (center.x - stage.x()) / currentScale,
+          y: (center.y - stage.y()) / currentScale,
+        },
+      }
+      return
+    }
+
+    if (event.touches.length === 1) {
+      if (isTouchOnInteractiveNode(event)) {
+        return
+      }
+
+      const touch = event.touches[0]
+      event.preventDefault()
+      startPanning(
+        {
+          clientX: touch.clientX,
+          clientY: touch.clientY,
+        },
+        {
+          allowInertia: true,
+          bindDocumentListeners: false,
+        },
+      )
     }
   }
 
   const handleTouchMove = (event) => {
+    if (touchState.value.isPinching && event.touches.length >= 2) {
+      event.preventDefault()
+
+      const center = getTouchCenter(event.touches)
+      const distance = getTouchDistance(event.touches)
+      const nextScale = Math.max(
+        MIN_SCALE,
+        Math.min(
+          MAX_SCALE,
+          touchState.value.pinchScale * (distance / touchState.value.pinchDistance),
+        ),
+      )
+
+      const nextPosition = {
+        x: center.x - touchState.value.pinchAnchor.x * nextScale,
+        y: center.y - touchState.value.pinchAnchor.y * nextScale,
+      }
+
+      applyViewport({ nextScale, nextPosition })
+      touchState.value.pinchCenter = center
+      return
+    }
+
     if (event.touches.length === 1 && interactionState.value.isPanning) {
       const touch = event.touches[0]
+      event.preventDefault()
       doPanning({
         clientX: touch.clientX,
         clientY: touch.clientY,
-        preventDefault: () => event.preventDefault(),
       })
     }
   }
 
   const handleTouchEnd = (event) => {
+    if (touchState.value.isPinching && event.touches.length < 2) {
+      touchState.value.isPinching = false
+    }
+
+    if (touchState.value.isPinching) {
+      return
+    }
+
+    if (event.touches.length === 1 && !interactionState.value.isPanning) {
+      const touch = event.touches[0]
+      startPanning(
+        {
+          clientX: touch.clientX,
+          clientY: touch.clientY,
+        },
+        {
+          allowInertia: true,
+          bindDocumentListeners: false,
+        },
+      )
+      return
+    }
+
     if (interactionState.value.isPanning) {
-      stopPanning()
+      stopPanning({ allowInertia: true, unbindDocumentListeners: false })
     }
   }
 
@@ -640,9 +1010,12 @@ export function useCanvas(getStage, getMainLayer) {
     document.removeEventListener('keyup', handleKeyUp)
     document.removeEventListener('mousemove', handleMouseMove)
     document.removeEventListener('mouseup', handleMouseUp)
+    stopInertiaPan()
 
-    // 恢复光标样式
-    document.body.style.cursor = 'default'
+    if (drawFrameId) {
+      window.cancelAnimationFrame(drawFrameId)
+      drawFrameId = 0
+    }
   })
 
   return {
@@ -663,6 +1036,8 @@ export function useCanvas(getStage, getMainLayer) {
     zoomToFit,
     zoomToActualSize,
     zoomToCenter,
+    zoomToRect,
+    panToRect,
 
     // ========== 位置方法 ==========
     centerCanvas,

@@ -1,13 +1,15 @@
 import { onMounted, onUnmounted } from 'vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorHistoryStore } from '@/store/modules/useEditorHistory'
+import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 
 /**
  * 编辑器快捷键处理组合式函数
  */
-export function useEditorShortcuts() {
+export function useEditorShortcuts(actions = {}) {
   const nodeManager = useEditorNodesStore()
   const historyStore = useEditorHistoryStore()
+  const selectionStore = useEditorSelectionStore()
 
   const handleKeydown = (e) => {
     // 检查是否在输入框中
@@ -59,6 +61,20 @@ export function useEditorShortcuts() {
           // Ctrl+A: 全选
           console.log('全选功能')
           break
+
+        case '2':
+          if (e.shiftKey) {
+            e.preventDefault()
+            actions.zoomToSelection?.()
+          }
+          break
+
+        case '1':
+          if (e.shiftKey) {
+            e.preventDefault()
+            actions.zoomToFit?.()
+          }
+          break
       }
     } else {
       switch (e.key) {
@@ -70,7 +86,13 @@ export function useEditorShortcuts() {
 
         case 'Escape':
           // ESC: 取消选择
-          console.log('取消选择')
+          selectionStore.clear()
+          break
+
+        case 'f':
+        case 'F':
+          e.preventDefault()
+          actions.panToSelection?.()
           break
       }
     }

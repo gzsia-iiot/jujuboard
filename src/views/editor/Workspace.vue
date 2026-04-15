@@ -20,7 +20,12 @@
         <div
           ref="canvasContainer"
           class="w-full h-full overflow-hidden relative canvas-container"
-          :class="{ 'drag-over': isDragOver, panning: canvasState.isPanning }"
+          :class="{
+            'drag-over': isDragOver,
+            'node-dragging': isNodeDragging,
+            panning: interactionState.isPanning,
+            spacepan: interactionState.isSpacePressed,
+          }"
           @drop="handleDrop"
           @dragover="handleDragOver"
           @dragenter="handleDragEnterLocal"
@@ -28,9 +33,19 @@
           @mousedown="handleMouseDown"
           @mousemove="handleMouseMove"
           @mouseup="handleMouseUp"
+          @touchstart="handleTouchStart"
+          @touchmove="handleTouchMove"
+          @touchend="handleTouchEnd"
+          @touchcancel="handleTouchEnd"
           @contextmenu="handleContextMenu"
         >
           <div class="absolute inset-0" :style="canvasBackgroundStyle"></div>
+
+          <div
+            v-if="selectionBox.active"
+            class="absolute selection-box"
+            :style="selectionBoxStyle"
+          ></div>
 
           <!-- Canvas bounds indicator -->
           <!-- <div
@@ -57,7 +72,7 @@
                 v-for="(item, index) in nodeList"
                 :is="getElementComponent(item.component)"
                 :key="item.id"
-                :config="item"
+                :config="getNodeRenderConfig(item)"
                 :index="index"
                 @click="handleNodeClick"
                 @dragstart="handleNodeDragstart"
@@ -109,13 +124,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, nextTick, useTemplateRef, onUnmounted, watch } from 'vue'
+import { ref, onMounted, computed, nextTick, useTemplateRef, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import HeaderLeft from './components/header-panel/HeaderLeft.vue'
 import ComponentPanel from './component-panel/ComponentPanel.vue'
 import PropertyPanel from './properties/PropertyPanel.vue'
 import CanvasSettings from './components/CanvasSettings.vue'
-import CanvasToolbar from './components/CanvasToolbar.vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
@@ -134,14 +148,20 @@ const { selectedIds } = storeToRefs(selectionStore)
 
 // 使用编辑器设置 store
 const settingsStore = useEditorSettingsStore()
-const { sidebarSettings, scale } = settingsStore
-
-// 使用快捷键处理
-useEditorShortcuts()
+const { sidebarSettings } = storeToRefs(settingsStore)
 
 const isReady = ref(false)
 const isDragOver = ref(false)
+const isNodeDragging = ref(false)
 const canvasContainer = ref(null)
+const selectionBox = ref({
+  active: false,
+  additive: false,
+  moved: false,
+  originClient: { x: 0, y: 0 },
+  currentClient: { x: 0, y: 0 },
+})
+const suppressStageClick = ref(false)
 
 // 使用 store 中的画布设置状态
 const canvasSettingVisible = computed({
@@ -172,13 +192,14 @@ const getUILayer = () => {
 const canvas = useCanvas(getStage, getMainLayer)
 const {
   canvasState,
+  interactionState,
   showCanvasBounds,
   canvasBoundsStyle,
   canvasBackgroundStyle,
   canvasInfoText,
   centerCanvas,
   updateContainerSize,
-  stageToCanvas,
+  clampToCanvas,
   snapToGrid,
   CANVAS_WIDTH,
   CANVAS_HEIGHT,
@@ -188,6 +209,9 @@ const {
   handleMouseDown,
   handleMouseMove,
   handleMouseUp,
+  handleTouchStart,
+  handleTouchMove,
+  handleTouchEnd,
   handleContextMenu,
   handleWheel,
   handleDragOver,
@@ -202,21 +226,17 @@ const canvasControls = canvas
 // 当前工具和选择状态
 const currentTool = ref('select')
 const isSelectMode = computed(() => currentTool.value === 'select')
-const selectedNodeIds = ref([])
 
 // 动态计算 stage 配置
 const stageConfig = computed(() => {
   // 确保容器尺寸和缩放值都是有效数字
   const containerWidth = Math.max(100, canvasState.containerWidth || 1200)
   const containerHeight = Math.max(100, canvasState.containerHeight || 800)
-  const scaleValue = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale || 1))
 
   return {
     width: containerWidth,
     height: containerHeight,
-    draggable: true, // 允许拖拽以支持平移
-    scaleX: scaleValue,
-    scaleY: scaleValue,
+    draggable: false,
   }
 })
 
@@ -233,31 +253,267 @@ const backgroundRectConfig = computed(() => ({
 
 // 画布信息显示控制
 const showCanvasInfo = computed(() => canvasState.showCanvasInfo)
+const selectionBoxStyle = computed(() => {
+  const left = Math.min(selectionBox.value.originClient.x, selectionBox.value.currentClient.x)
+  const top = Math.min(selectionBox.value.originClient.y, selectionBox.value.currentClient.y)
+  const width = Math.abs(selectionBox.value.currentClient.x - selectionBox.value.originClient.x)
+  const height = Math.abs(selectionBox.value.currentClient.y - selectionBox.value.originClient.y)
+
+  return {
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+  }
+})
 
 // 节点点击处理
 const handleNodeClick = (event) => {
   event.cancelBubble = true // 阻止事件冒泡
 
   const nodeId = event.target.id()
-  console.log('handleNodeClick', event.target.id())
 
   if (!nodeId) return
 
-  if (nodeId) {
-    selectedNodeIds.value = [nodeId]
+  if (event.evt?.shiftKey || event.evt?.metaKey || event.evt?.ctrlKey) {
+    selectionStore.toggle(nodeId)
+  } else {
+    selectionStore.select(nodeId)
   }
 }
 
 // 舞台点击处理
 const handleStageClick = (event) => {
-  console.log(event.target)
-  selectedNodeIds.value = []
+  if (suppressStageClick.value) {
+    suppressStageClick.value = false
+    return
+  }
+
+  if (
+    event.target === getStage() ||
+    event.target === getMainLayer() ||
+    event.target === getUILayer()
+  ) {
+    selectionStore.clear()
+  }
 }
+
+const isMarqueeAvailable = (event) => {
+  return (
+    isSelectMode.value &&
+    !interactionState.isPanning &&
+    !interactionState.isSpacePressed &&
+    event.evt?.button === 0 &&
+    (event.target === getStage() ||
+      event.target === getMainLayer() ||
+      event.target === getUILayer())
+  )
+}
+
+const toContainerPoint = (clientX, clientY) => {
+  const rect = canvasContainer.value?.getBoundingClientRect()
+  if (!rect) {
+    return { x: clientX, y: clientY }
+  }
+
+  return {
+    x: clientX - rect.left,
+    y: clientY - rect.top,
+  }
+}
+
+const getSelectionViewportRect = () => {
+  const left = Math.min(selectionBox.value.originClient.x, selectionBox.value.currentClient.x)
+  const top = Math.min(selectionBox.value.originClient.y, selectionBox.value.currentClient.y)
+  const right = Math.max(selectionBox.value.originClient.x, selectionBox.value.currentClient.x)
+  const bottom = Math.max(selectionBox.value.originClient.y, selectionBox.value.currentClient.y)
+
+  return {
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+  }
+}
+
+const containsRect = (containerRect, targetRect) => {
+  return (
+    targetRect.x >= containerRect.x &&
+    targetRect.y >= containerRect.y &&
+    targetRect.x + targetRect.width <= containerRect.x + containerRect.width &&
+    targetRect.y + targetRect.height <= containerRect.y + containerRect.height
+  )
+}
+
+const stopMarqueeSelection = () => {
+  document.removeEventListener('mousemove', handleDocumentMouseMove)
+  document.removeEventListener('mouseup', handleDocumentMouseUp)
+
+  selectionBox.value.active = false
+  selectionBox.value.moved = false
+}
+
+const applyMarqueeSelection = () => {
+  const mainLayer = getMainLayer()
+  if (!mainLayer) return
+
+  const selectionRect = getSelectionViewportRect()
+  const hitIds = nodeList
+    .filter((item) => {
+      const node = mainLayer.findOne(`#${item.id}`)
+      if (!node) return false
+
+      return containsRect(selectionRect, node.getClientRect())
+    })
+    .map((item) => item.id)
+
+  if (selectionBox.value.additive) {
+    selectionStore.setSelectedIds([...selectedIds.value, ...hitIds])
+    return
+  }
+
+  selectionStore.setSelectedIds(hitIds)
+}
+
+const handleDocumentMouseMove = (event) => {
+  if (!selectionBox.value.active) return
+
+  selectionBox.value.currentClient = toContainerPoint(event.clientX, event.clientY)
+
+  if (!selectionBox.value.moved) {
+    const distance = Math.hypot(
+      selectionBox.value.currentClient.x - selectionBox.value.originClient.x,
+      selectionBox.value.currentClient.y - selectionBox.value.originClient.y,
+    )
+
+    if (distance >= 4) {
+      selectionBox.value.moved = true
+      suppressStageClick.value = true
+    }
+  }
+}
+
+const handleDocumentMouseUp = () => {
+  if (!selectionBox.value.active) return
+
+  if (selectionBox.value.moved) {
+    applyMarqueeSelection()
+  }
+
+  stopMarqueeSelection()
+}
+
+const startMarqueeSelection = (event) => {
+  const originClient = toContainerPoint(event.evt.clientX, event.evt.clientY)
+
+  selectionBox.value = {
+    active: true,
+    additive: Boolean(event.evt.shiftKey || event.evt.metaKey || event.evt.ctrlKey),
+    moved: false,
+    originClient,
+    currentClient: originClient,
+  }
+
+  document.addEventListener('mousemove', handleDocumentMouseMove)
+  document.addEventListener('mouseup', handleDocumentMouseUp)
+}
+
+const getSelectedNodes = () => {
+  const mainLayer = getMainLayer()
+  if (!mainLayer) return []
+
+  return selectedIds.value.map((id) => mainLayer.findOne(`#${id}`)).filter(Boolean)
+}
+
+const getSelectionBounds = () => {
+  const nodes = getSelectedNodes()
+  if (nodes.length === 0) return null
+
+  return nodes.reduce((bounds, node) => {
+    const rect = node.getClientRect()
+    if (!Number.isFinite(rect.width) || !Number.isFinite(rect.height)) {
+      return bounds
+    }
+
+    if (!bounds) {
+      return {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+      }
+    }
+
+    const minX = Math.min(bounds.x, rect.x)
+    const minY = Math.min(bounds.y, rect.y)
+    const maxX = Math.max(bounds.x + bounds.width, rect.x + rect.width)
+    const maxY = Math.max(bounds.y + bounds.height, rect.y + rect.height)
+
+    return {
+      x: minX,
+      y: minY,
+      width: maxX - minX,
+      height: maxY - minY,
+    }
+  }, null)
+}
+
+const zoomToSelection = () => {
+  const bounds = getSelectionBounds()
+  if (!bounds) return false
+
+  return canvasControls.zoomToRect(bounds, { padding: 120, maxScale: 2.5 })
+}
+
+const panToSelection = () => {
+  const bounds = getSelectionBounds()
+  if (!bounds) return false
+
+  return canvasControls.panToRect(bounds)
+}
+
+// 使用快捷键处理
+useEditorShortcuts({
+  zoomToSelection,
+  panToSelection,
+  zoomToFit: canvasControls.zoomToFit,
+})
 
 // 组件类型获取
 const getElementComponent = (type) => {
   // 根据类型返回对应的组件, 暂时还不需要改变
   return type
+}
+
+const isNodeDraggable = computed(() => {
+  return isSelectMode.value && !interactionState.isPanning && !interactionState.isSpacePressed
+})
+
+const getNodeRenderConfig = (node) => {
+  return {
+    ...node,
+    draggable: isNodeDraggable.value,
+  }
+}
+
+const getNodeCanvasSize = (node) => {
+  const attrs = node.getAttrs?.() ?? {}
+
+  if (Number.isFinite(attrs.width) && Number.isFinite(attrs.height)) {
+    return { width: attrs.width, height: attrs.height }
+  }
+
+  if (Number.isFinite(attrs.radius)) {
+    const diameter = attrs.radius * 2
+    return { width: diameter, height: diameter }
+  }
+
+  if (Number.isFinite(attrs.outerRadius)) {
+    const diameter = attrs.outerRadius * 2
+    return { width: diameter, height: diameter }
+  }
+
+  return { width: 0, height: 0 }
 }
 
 // 拖拽处理
@@ -285,15 +541,30 @@ const handleDrop = (event) => {
 
 // 节点拖拽处理
 const handleNodeDragstart = (e) => {
-  // 节点开始拖拽
+  const nodeId = e.target.id()
+  if (!nodeId) return
+
+  stopMarqueeSelection()
+  isNodeDragging.value = true
+
+  if (!selectionStore.isSelected(nodeId)) {
+    selectionStore.select(nodeId)
+  }
 }
 
 const handleNodeDragend = (e) => {
+  isNodeDragging.value = false
+
   // 使用带历史记录的更新节点方法
   const nodeId = e.target.id()
   if (nodeId) {
     let newX = e.target.x()
     let newY = e.target.y()
+    const { width, height } = getNodeCanvasSize(e.target)
+
+    const clamped = clampToCanvas(newX, newY, width, height)
+    newX = clamped.x
+    newY = clamped.y
 
     // 网格对齐
     if (canvasState.snapToGrid) {
@@ -315,7 +586,9 @@ const handleNodeDragend = (e) => {
 
 // Stage 事件处理 - 简化版本，主要交互已经在 composable 中处理
 const handleStageMouseDown = (event) => {
-  // 处理 stage 上的特殊鼠标按下事件
+  if (!isMarqueeAvailable(event)) return
+
+  startMarqueeSelection(event)
 }
 
 const handleStageMouseMove = (event) => {
@@ -323,7 +596,9 @@ const handleStageMouseMove = (event) => {
 }
 
 const handleStageMouseUp = (event) => {
-  // 处理 stage 上的特殊鼠标释放事件
+  if (selectionBox.value.active) {
+    handleDocumentMouseUp()
+  }
 }
 
 const handleStageDragStart = (event) => {
@@ -335,15 +610,7 @@ const handleStageDragEnd = (event) => {
 }
 
 const handleStageTransform = (event) => {
-  // 当 stage 变换（包括缩放）时，同步状态到 store
-  const stage = getStage()
-  if (stage) {
-    const currentScale = stage.scaleX()
-    // 确保缩放值是有效数字
-    if (isFinite(currentScale) && currentScale > 0 && Math.abs(currentScale - scale) > 0.001) {
-      settingsStore.setScale(currentScale)
-    }
-  }
+  // 视口变换统一由 canvas composable 管理
 }
 
 const handleToggleFullscreen = (isFullscreen) => {
@@ -359,6 +626,11 @@ const handleContainerResize = () => {
   if (canvasContainer.value) {
     const rect = canvasContainer.value.getBoundingClientRect()
     settingsStore.updateContainerSize(rect.width, rect.height)
+
+    const stage = getStage()
+    if (stage) {
+      canvasControls.panToPosition(stage.x(), stage.y())
+    }
   }
 }
 
@@ -377,50 +649,7 @@ defineExpose({
   canvas,
 })
 
-// 监听store中scale的变化，更新stage缩放
-watch(
-  () => settingsStore.scale,
-  (newScale) => {
-    console.log('watch', newScale)
-    const stage = getStage()
-    if (!stage) return
-
-    // 检查当前stage的缩放值是否与store中的值不同
-    const currentScale = stage.scaleX()
-    if (Math.abs(currentScale - newScale) > 0.001) {
-      // 以画布中心为基准进行缩放
-      const containerWidth = canvasState.containerWidth || 1200
-      const containerHeight = canvasState.containerHeight || 800
-      const centerPoint = {
-        x: containerWidth / 2,
-        y: containerHeight / 2,
-      }
-
-      const oldScale = currentScale
-
-      // 计算以中心点为基准的新位置
-      const mousePointTo = {
-        x: (centerPoint.x - stage.x()) / oldScale,
-        y: (centerPoint.y - stage.y()) / oldScale,
-      }
-
-      // 设置新的缩放
-      stage.scale({ x: newScale, y: newScale })
-
-      // 计算新的位置
-      const newPos = {
-        x: centerPoint.x - mousePointTo.x * newScale,
-        y: centerPoint.y - mousePointTo.y * newScale,
-      }
-
-      // 验证新位置并应用
-      if (isFinite(newPos.x) && isFinite(newPos.y)) {
-        stage.position(newPos)
-      }
-    }
-  },
-  { immediate: false },
-)
+let resizeObserver = null
 
 onMounted(() => {
   isReady.value = true
@@ -428,6 +657,13 @@ onMounted(() => {
 
   // 添加事件监听
   window.addEventListener('resize', handleResize)
+
+  if (typeof ResizeObserver !== 'undefined' && canvasContainer.value) {
+    resizeObserver = new ResizeObserver(() => {
+      handleContainerResize()
+    })
+    resizeObserver.observe(canvasContainer.value)
+  }
 
   nextTick(() => {
     centerCanvas()
@@ -437,6 +673,9 @@ onMounted(() => {
 onUnmounted(() => {
   // 清理事件监听
   window.removeEventListener('resize', handleResize)
+  resizeObserver?.disconnect()
+  stopMarqueeSelection()
+  isNodeDragging.value = false
 })
 </script>
 
@@ -448,11 +687,20 @@ onUnmounted(() => {
 
 /* 画布容器样式 */
 .canvas-container {
-  cursor: grab;
+  cursor: default;
+  touch-action: none;
   user-select: none;
 }
 
+.canvas-container.spacepan {
+  cursor: grab;
+}
+
 .canvas-container.panning {
+  cursor: grabbing;
+}
+
+.canvas-container.node-dragging {
   cursor: grabbing;
 }
 
@@ -490,7 +738,7 @@ onUnmounted(() => {
 /* 响应式调整 */
 @media (max-width: 768px) {
   .canvas-container {
-    touch-action: manipulation;
+    touch-action: none;
   }
 }
 
@@ -499,6 +747,7 @@ onUnmounted(() => {
   border: 1px dashed #3b82f6;
   background-color: rgba(59, 130, 246, 0.1);
   pointer-events: none;
+  z-index: 20;
 }
 
 /* 画布信息覆盖层 */
