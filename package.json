@@ -14,6 +14,7 @@
     "@arco-design/web-vue": "^2.57.0",
     "@tailwindcss/vite": "^4.1.8",
     "konva": "^9.3.20",
+    "lodash-es": "^4.17.21",
     "pinia": "^3.0.3",
     "pinia-plugin-persistedstate": "^4.5.0",
     "tailwindcss": "^4.1.8",

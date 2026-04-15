@@ -76,7 +76,11 @@ export function useCanvas(getStage, getMainLayer) {
     const offsetX = posX % gridSize
     const offsetY = posY % gridSize
 
+    // 获取背景色
+    const bgColor = settingsStore.themeSettings.canvasBackground || '#ffffff'
+
     return {
+      backgroundColor: bgColor,
       backgroundImage: `
         linear-gradient(to right, #e5e7eb 1px, transparent 1px),
         linear-gradient(to bottom, #e5e7eb 1px, transparent 1px)

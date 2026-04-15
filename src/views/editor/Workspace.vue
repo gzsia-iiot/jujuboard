@@ -30,7 +30,7 @@
           @mouseup="handleMouseUp"
           @contextmenu="handleContextMenu"
         >
-          <!-- <div class="absolute inset-0 bg-gray-50" :style="canvasBackgroundStyle"></div> -->
+          <div class="absolute inset-0" :style="canvasBackgroundStyle"></div>
 
           <!-- Canvas bounds indicator -->
           <!-- <div
@@ -67,7 +67,7 @@
 
             <konva-layer ref="uiLayer">
               <Transformer
-                :selectedNodeIds="selectedNodeIds"
+                :selectedNodeIds="selectedIds"
                 :getStage="getStage"
                 :getMainLayer="getMainLayer"
               />
@@ -95,17 +95,11 @@
         </div>
       </ar-layout-content>
       <ar-layout-sider v-if="canvasSettingVisible" width="280">
-        <CanvasSettings
-          :get-stage="getStage"
-          @center-canvas="canvasControls.centerCanvas"
-          @zoom-to-fit="canvasControls.zoomToFit"
-          @zoom-to-actual-size="canvasControls.zoomToActualSize"
-          @reset-canvas="canvasControls.resetCanvas"
-        />
+        <CanvasSettings />
       </ar-layout-sider>
-      <ar-layout-sider v-else>
+      <ar-layout-sider v-else width="280">
         <div class="h-full flex flex-col">
-          <div class="flex-1">
+          <div class="flex-1 overflow-hidden">
             <PropertyPanel></PropertyPanel>
           </div>
         </div>
@@ -116,13 +110,15 @@
 
 <script setup>
 import { ref, onMounted, computed, nextTick, useTemplateRef, onUnmounted, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import HeaderLeft from './components/header-panel/HeaderLeft.vue'
 import ComponentPanel from './component-panel/ComponentPanel.vue'
-import PropertyPanel from './property-panel/PropertyPanel.vue'
+import PropertyPanel from './properties/PropertyPanel.vue'
 import CanvasSettings from './components/CanvasSettings.vue'
 import CanvasToolbar from './components/CanvasToolbar.vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
+import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 import { useEditorShortcuts } from './composables/useEditorShortcuts'
 import { useCanvas } from './composables/useCanvas.js'
 import Transformer from './components/Transformer.vue'
@@ -131,6 +127,10 @@ import ToolBar from './components/header-panel/ToolBar.vue'
 // 使用带历史记录的节点管理 store
 const nodeStore = useEditorNodesStore()
 const { nodeList, addNodeWithHistory, updateNodeWithHistory } = nodeStore
+
+// 使用选区 store
+const selectionStore = useEditorSelectionStore()
+const { selectedIds } = storeToRefs(selectionStore)
 
 // 使用编辑器设置 store
 const settingsStore = useEditorSettingsStore()
