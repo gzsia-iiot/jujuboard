@@ -12,24 +12,23 @@
   },
   "dependencies": {
     "@arco-design/web-vue": "^2.57.0",
-    "@tailwindcss/vite": "^4.1.8",
-    "konva": "^9.3.20",
+    "@tailwindcss/vite": "^4.2.2",
+    "konva": "^10.2.5",
     "lodash-es": "^4.17.21",
     "pinia": "^3.0.3",
     "pinia-plugin-persistedstate": "^4.5.0",
     "tailwindcss": "^4.1.8",
-    "vue": "^3.5.13",
+    "vue": "^3.5.32",
     "vue-konva": "^3.2.2",
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^5.2.3",
-    "@vitejs/plugin-vue-jsx": "^4.1.2",
+    "@vitejs/plugin-vue": "^6.0.6",
+    "@vitejs/plugin-vue-jsx": "^5.1.5",
     "image-size": "^2.0.2",
     "prettier": "3.5.3",
     "unplugin-auto-import": "^19.3.0",
     "unplugin-vue-components": "^28.4.1",
-    "vite": "^6.2.4",
-    "vite-plugin-vue-devtools": "^7.7.2"
+    "vite": "^8.0.8"
   }
 }
