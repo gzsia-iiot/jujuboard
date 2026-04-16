@@ -1,6 +1,5 @@
 <template>
-  <konva-image v-if="!!image" :config="mergedConfig"></konva-image>
-  <konva-rect v-else :config="config"></konva-rect>
+  <konva-image :config="mergedConfig"></konva-image>
 </template>
 
 <script setup>
@@ -19,7 +18,7 @@ const [image] = useImage(props.config.url)
 const mergedConfig = computed(() => {
   return {
     ...props.config,
-    image: image.value,
+    image: image.value ?? undefined,
   }
 })
 </script>

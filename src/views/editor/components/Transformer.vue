@@ -4,7 +4,6 @@
     ref="transformer"
     :config="transformerConfig"
     @transformend="handleTransformEnd"
-    @dragend="handleDragEnd"
   />
 </template>
 
@@ -71,10 +70,10 @@ watch(
 )
 
 // transformer配置
-const transformerConfig = {
+const transformerConfig = computed(() => ({
   anchorStroke: '#81C784',
   anchorSize: 8,
-  padding: 6,
+  padding: 0,
   anchorCornerRadius: 2,
   borderStroke: '#81C784',
   ignoreStroke: true, //不会缩放线的宽度
@@ -97,24 +96,67 @@ const transformerConfig = {
     }
     return newBox // 否则返回新框
   },
+}))
+
+const getTransformedNodeAttrs = (node) => {
+  const attrs = node.getAttrs()
+  const scaleX = Number.isFinite(node.scaleX()) ? node.scaleX() : 1
+  const scaleY = Number.isFinite(node.scaleY()) ? node.scaleY() : 1
+  const nextAttrs = {
+    ...attrs,
+    x: node.x(),
+    y: node.y(),
+    rotation: node.rotation(),
+    scaleX: 1,
+    scaleY: 1,
+  }
+
+  if (Number.isFinite(attrs.width)) {
+    nextAttrs.width = Math.max(1, attrs.width * scaleX)
+  }
+
+  if (Number.isFinite(attrs.height)) {
+    nextAttrs.height = Math.max(1, attrs.height * scaleY)
+  }
+
+  if (Number.isFinite(attrs.radius)) {
+    nextAttrs.radius = Math.max(1, attrs.radius * Math.max(scaleX, scaleY))
+  }
+
+  if (Number.isFinite(attrs.innerRadius)) {
+    nextAttrs.innerRadius = Math.max(1, attrs.innerRadius * Math.max(scaleX, scaleY))
+  }
+
+  if (Number.isFinite(attrs.outerRadius)) {
+    nextAttrs.outerRadius = Math.max(1, attrs.outerRadius * Math.max(scaleX, scaleY))
+  }
+
+  node.scale({ x: 1, y: 1 })
+  if (Number.isFinite(nextAttrs.width)) {
+    node.width(nextAttrs.width)
+  }
+  if (Number.isFinite(nextAttrs.height)) {
+    node.height(nextAttrs.height)
+  }
+  if (Number.isFinite(nextAttrs.radius)) {
+    node.radius(nextAttrs.radius)
+  }
+  if (Number.isFinite(nextAttrs.innerRadius)) {
+    node.innerRadius(nextAttrs.innerRadius)
+  }
+  if (Number.isFinite(nextAttrs.outerRadius)) {
+    node.outerRadius(nextAttrs.outerRadius)
+  }
+
+  return nextAttrs
 }
 
 // 处理变换结束事件
 const handleTransformEnd = (e) => {
   const tr = getTransformer()
   tr?.nodes().forEach((node) => {
-    const newNodeAttrs = node.getAttrs()
+    const newNodeAttrs = getTransformedNodeAttrs(node)
     updateNodeWithHistory(node.id(), newNodeAttrs)
-  })
-}
-
-// // 处理节点拖拽结束事件
-const handleDragEnd = (e) => {
-  console.log(e)
-  const tr = getTransformer()
-  tr?.nodes().forEach((node) => {
-    const positions = { x: node.x(), y: node.y() }
-    updateNodeWithHistory(node.id(), positions)
   })
 }
 </script>

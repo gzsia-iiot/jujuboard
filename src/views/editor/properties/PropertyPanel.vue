@@ -34,7 +34,7 @@
               {{ item.label }}
             </label>
 
-            <div class="flex-1 ml-2 flex justify-end">
+            <div class="flex-1 ml-2 flex">
               <!-- 动态组件 -->
               <component
                 :is="getEditorComponent(item.type)"
@@ -43,7 +43,6 @@
                 @change="(val) => commitChange(item, val)"
                 v-bind="item"
                 size="small"
-                class="w-full"
               />
             </div>
           </div>

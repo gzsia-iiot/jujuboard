@@ -1,0 +1,346 @@
+<template>
+  <div v-if="visible" class="ruler-layer pointer-events-none">
+    <div class="ruler-corner"></div>
+
+    <div class="ruler-track ruler-track-horizontal">
+      <div
+        v-for="tick in horizontalRulerTicks"
+        :key="tick.key"
+        class="ruler-tick-wrapper ruler-tick-wrapper-horizontal"
+        :style="{ left: `${tick.position}px` }"
+      >
+        <div class="ruler-tick ruler-tick-horizontal" :class="`is-${tick.level}`"></div>
+        <span v-if="tick.label !== ''" class="ruler-label ruler-label-horizontal">
+          {{ tick.label }}
+        </span>
+      </div>
+
+      <div
+        v-if="pointerGuide.visible && pointerGuide.showVertical"
+        class="ruler-indicator ruler-indicator-horizontal"
+        :class="{ active: isGuideHighlighted }"
+        :style="{ left: `${pointerGuide.viewportX}px` }"
+      >
+        <span class="ruler-indicator-label">{{ pointerGuideLabel.x }}</span>
+      </div>
+    </div>
+
+    <div class="ruler-track ruler-track-vertical">
+      <div
+        v-for="tick in verticalRulerTicks"
+        :key="tick.key"
+        class="ruler-tick-wrapper ruler-tick-wrapper-vertical"
+        :style="{ top: `${tick.position}px` }"
+      >
+        <div class="ruler-tick ruler-tick-vertical" :class="`is-${tick.level}`"></div>
+        <span v-if="tick.label !== ''" class="ruler-label ruler-label-vertical">
+          {{ tick.label }}
+        </span>
+      </div>
+
+      <div
+        v-if="pointerGuide.visible && pointerGuide.showHorizontal"
+        class="ruler-indicator ruler-indicator-vertical"
+        :class="{ active: isGuideHighlighted }"
+        :style="{ top: `${pointerGuide.viewportY}px` }"
+      >
+        <span class="ruler-indicator-label">{{ pointerGuideLabel.y }}</span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+
+const props = defineProps({
+  visible: {
+    type: Boolean,
+    default: false,
+  },
+  rulerSize: {
+    type: Number,
+    default: 24,
+  },
+  containerWidth: {
+    type: Number,
+    default: 0,
+  },
+  containerHeight: {
+    type: Number,
+    default: 0,
+  },
+  viewportState: {
+    type: Object,
+    required: true,
+  },
+  pointerGuide: {
+    type: Object,
+    required: true,
+  },
+  isGuideHighlighted: {
+    type: Boolean,
+    default: false,
+  },
+})
+
+const pointerGuideLabel = computed(() => ({
+  x: Math.round(props.pointerGuide.canvasX || 0),
+  y: Math.round(props.pointerGuide.canvasY || 0),
+}))
+
+const getNiceRulerStep = (rawStep) => {
+  if (!Number.isFinite(rawStep) || rawStep <= 0) {
+    return 100
+  }
+
+  const exponent = Math.floor(Math.log10(rawStep))
+  const base = 10 ** exponent
+  const fraction = rawStep / base
+
+  if (fraction <= 1) return base
+  if (fraction <= 2) return 2 * base
+  if (fraction <= 5) return 5 * base
+  return 10 * base
+}
+
+const isMultipleOfStep = (value, step) => {
+  if (!Number.isFinite(step) || step === 0) return false
+  return Math.abs(value / step - Math.round(value / step)) < 1e-6
+}
+
+const formatRulerLabel = (value, step) => {
+  const decimals = step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step)))
+  return Number(value.toFixed(decimals))
+}
+
+const buildRulerTicks = (axis) => {
+  const stagePosition = props.viewportState || { x: 0, y: 0, scale: 1 }
+  const stageScale = stagePosition.scale || 1
+  const viewportLength = Math.max(0, axis === 'x' ? props.containerWidth : props.containerHeight)
+
+  if (!viewportLength) {
+    return []
+  }
+
+  const offset = axis === 'x' ? stagePosition.x : stagePosition.y
+  const majorStep = getNiceRulerStep(80 / stageScale)
+  const minorStep = majorStep / 5
+  const middleStep = majorStep / 2
+  const minCanvasValue = -offset / stageScale
+  const maxCanvasValue = (viewportLength - offset) / stageScale
+  const startValue = Math.floor(minCanvasValue / minorStep) * minorStep
+  const endValue = Math.ceil(maxCanvasValue / minorStep) * minorStep
+  const ticks = []
+
+  for (let value = startValue; value <= endValue + minorStep / 2; value += minorStep) {
+    const position = offset + value * stageScale
+
+    if (position < -1 || position > viewportLength + 1) {
+      continue
+    }
+
+    const isMajor = isMultipleOfStep(value, majorStep)
+    const isMiddle = !isMajor && isMultipleOfStep(value, middleStep)
+
+    ticks.push({
+      key: `${axis}-${value.toFixed(4)}`,
+      position,
+      level: isMajor ? 'major' : isMiddle ? 'middle' : 'minor',
+      label: isMajor ? formatRulerLabel(value, majorStep) : '',
+    })
+  }
+
+  return ticks
+}
+
+const horizontalRulerTicks = computed(() => buildRulerTicks('x'))
+const verticalRulerTicks = computed(() => buildRulerTicks('y'))
+</script>
+
+<style scoped>
+.ruler-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+}
+
+.ruler-corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  background: rgba(255, 255, 255, 0.96);
+  border-right: 1px solid #d1d5db;
+  border-bottom: 1px solid #d1d5db;
+}
+
+.ruler-track {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.96);
+  color: #6b7280;
+  overflow: hidden;
+}
+
+.ruler-track-horizontal {
+  top: 0;
+  left: v-bind('`${rulerSize}px`');
+  right: 0;
+  height: v-bind('`${rulerSize}px`');
+  border-bottom: 1px solid #d1d5db;
+}
+
+.ruler-track-vertical {
+  top: v-bind('`${rulerSize}px`');
+  left: 0;
+  bottom: 0;
+  width: v-bind('`${rulerSize}px`');
+  border-right: 1px solid #d1d5db;
+}
+
+.ruler-tick-wrapper {
+  position: absolute;
+  pointer-events: none;
+}
+
+.ruler-tick-wrapper-horizontal {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.ruler-tick-wrapper-vertical {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.ruler-indicator {
+  position: absolute;
+  opacity: 0.7;
+}
+
+.ruler-indicator.active {
+  opacity: 0.9;
+}
+
+.ruler-indicator-horizontal {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(59, 130, 246, 0.28) 0 6px,
+    transparent 6px 11px
+  );
+}
+
+.ruler-indicator-vertical {
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(59, 130, 246, 0.28) 0 6px,
+    transparent 6px 11px
+  );
+}
+
+.ruler-indicator-horizontal.active {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(37, 99, 235, 0.42) 0 6px,
+    transparent 6px 11px
+  );
+}
+
+.ruler-indicator-vertical.active {
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(37, 99, 235, 0.42) 0 6px,
+    transparent 6px 11px
+  );
+}
+
+.ruler-indicator-label {
+  position: absolute;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(37, 99, 235, 0.9);
+  color: #ffffff;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.ruler-indicator-horizontal .ruler-indicator-label {
+  top: 2px;
+  left: 4px;
+}
+
+.ruler-indicator-vertical .ruler-indicator-label {
+  top: 4px;
+  left: 2px;
+}
+
+.ruler-tick {
+  position: absolute;
+  background: #6b7280;
+  opacity: 0.8;
+}
+
+.ruler-tick-horizontal {
+  bottom: 0;
+  width: 1px;
+}
+
+.ruler-tick-vertical {
+  right: 0;
+  height: 1px;
+}
+
+.ruler-tick.is-major.ruler-tick-horizontal {
+  height: 12px;
+}
+
+.ruler-tick.is-middle.ruler-tick-horizontal {
+  height: 8px;
+}
+
+.ruler-tick.is-minor.ruler-tick-horizontal {
+  height: 5px;
+}
+
+.ruler-tick.is-major.ruler-tick-vertical {
+  width: 12px;
+}
+
+.ruler-tick.is-middle.ruler-tick-vertical {
+  width: 8px;
+}
+
+.ruler-tick.is-minor.ruler-tick-vertical {
+  width: 5px;
+}
+
+.ruler-label {
+  position: absolute;
+  font-size: 10px;
+  line-height: 1;
+  color: #4b5563;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.ruler-label-horizontal {
+  top: 2px;
+  left: 3px;
+}
+
+.ruler-label-vertical {
+  top: 3px;
+  right: 2px;
+  transform: rotate(-90deg);
+  transform-origin: top right;
+}
+</style>

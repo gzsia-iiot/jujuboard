@@ -31,63 +31,91 @@
           @dragenter="handleDragEnterLocal"
           @dragleave="handleDragLeaveLocal"
           @mousedown="handleMouseDown"
-          @mousemove="handleMouseMove"
-          @mouseup="handleMouseUp"
+          @mousemove="handleCanvasMouseMove"
+          @mouseup="handleCanvasMouseUp"
           @touchstart="handleTouchStart"
           @touchmove="handleTouchMove"
           @touchend="handleTouchEnd"
           @touchcancel="handleTouchEnd"
+          @mouseleave="handleCanvasMouseLeave"
           @contextmenu="handleContextMenu"
         >
-          <div class="absolute inset-0" :style="canvasBackgroundStyle"></div>
+          <RulerOverlay
+            :visible="canvasState.showRulers"
+            :ruler-size="RULER_SIZE"
+            :container-width="canvasState.containerWidth"
+            :container-height="canvasState.containerHeight"
+            :viewport-state="viewportState"
+            :pointer-guide="pointerGuide"
+            :is-guide-highlighted="isGuideHighlighted"
+          />
 
-          <div
-            v-if="selectionBox.active"
-            class="absolute selection-box"
-            :style="selectionBoxStyle"
-          ></div>
+          <div ref="stageViewport" class="absolute stage-viewport" :style="stageViewportStyle">
+            <div class="absolute inset-0" :style="canvasBackgroundStyle"></div>
 
-          <!-- Canvas bounds indicator -->
-          <!-- <div
-            v-if="showCanvasBounds"
-            class="absolute border-2 border-blue-300 bg-white shadow-lg pointer-events-none canvas-bounds"
-            :style="canvasBoundsStyle"
-          ></div> -->
+            <div
+              v-if="hasVisibleRulers && pointerGuide.visible && pointerGuide.showVertical"
+              class="pointer-guide pointer-guide-vertical"
+              :class="{ active: isGuideHighlighted }"
+              :style="{ left: `${pointerGuide.viewportX}px` }"
+            ></div>
 
-          <konva-stage
-            v-if="isReady"
-            ref="stage"
-            :config="stageConfig"
-            @click="handleStageClick"
-            @wheel="handleWheel"
-            @mousedown="handleStageMouseDown"
-            @mousemove="handleStageMouseMove"
-            @mouseup="handleStageMouseUp"
-            @dragstart="handleStageDragStart"
-            @dragend="handleStageDragEnd"
-            @transform="handleStageTransform"
-          >
-            <konva-layer ref="mainLayer">
-              <component
-                v-for="(item, index) in nodeList"
-                :is="getElementComponent(item.component)"
-                :key="item.id"
-                :config="getNodeRenderConfig(item)"
-                :index="index"
-                @click="handleNodeClick"
-                @dragstart="handleNodeDragstart"
-                @dragend="handleNodeDragend"
-              ></component>
-            </konva-layer>
+            <div
+              v-if="hasVisibleRulers && pointerGuide.visible && pointerGuide.showHorizontal"
+              class="pointer-guide pointer-guide-horizontal"
+              :class="{ active: isGuideHighlighted }"
+              :style="{ top: `${pointerGuide.viewportY}px` }"
+            ></div>
 
-            <konva-layer ref="uiLayer">
-              <Transformer
-                :selectedNodeIds="selectedIds"
-                :getStage="getStage"
-                :getMainLayer="getMainLayer"
-              />
-            </konva-layer>
-          </konva-stage>
+            <div
+              v-if="selectionBox.active"
+              class="absolute selection-box"
+              :style="selectionBoxStyle"
+            ></div>
+
+            <!-- Canvas bounds indicator -->
+            <!-- <div
+              v-if="showCanvasBounds"
+              class="absolute border-2 border-blue-300 bg-white shadow-lg pointer-events-none canvas-bounds"
+              :style="canvasBoundsStyle"
+            ></div> -->
+
+            <konva-stage
+              v-if="isReady"
+              ref="stage"
+              :config="stageConfig"
+              @click="handleStageClick"
+              @wheel="handleStageWheel"
+              @mousedown="handleStageMouseDown"
+              @mousemove="handleStageMouseMove"
+              @mouseup="handleStageMouseUp"
+              @dragstart="handleStageDragStart"
+              @dragend="handleStageDragEnd"
+              @transform="handleStageTransform"
+            >
+              <konva-layer ref="mainLayer">
+                <component
+                  v-for="(item, index) in nodeList"
+                  :is="getElementComponent(item.component)"
+                  :key="item.id"
+                  :config="getNodeRenderConfig(item)"
+                  :index="index"
+                  @click="handleNodeClick"
+                  @dragstart="handleNodeDragstart"
+                  @dragmove="handleNodeDragmove"
+                  @dragend="handleNodeDragend"
+                ></component>
+              </konva-layer>
+
+              <konva-layer ref="uiLayer">
+                <Transformer
+                  :selectedNodeIds="selectedIds"
+                  :getStage="getStage"
+                  :getMainLayer="getMainLayer"
+                />
+              </konva-layer>
+            </konva-stage>
+          </div>
 
           <div
             v-if="showCanvasInfo"
@@ -109,10 +137,7 @@
           </div>
         </div>
       </ar-layout-content>
-      <ar-layout-sider v-if="canvasSettingVisible" width="280">
-        <CanvasSettings />
-      </ar-layout-sider>
-      <ar-layout-sider v-else width="280">
+      <ar-layout-sider :width="280">
         <div class="h-full flex flex-col">
           <div class="flex-1 overflow-hidden">
             <PropertyPanel></PropertyPanel>
@@ -124,12 +149,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, nextTick, useTemplateRef, onUnmounted } from 'vue'
+import { ref, watch, onMounted, computed, nextTick, useTemplateRef, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import HeaderLeft from './components/header-panel/HeaderLeft.vue'
 import ComponentPanel from './component-panel/ComponentPanel.vue'
 import PropertyPanel from './properties/PropertyPanel.vue'
-import CanvasSettings from './components/CanvasSettings.vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
@@ -137,8 +161,8 @@ import { useEditorShortcuts } from './composables/useEditorShortcuts'
 import { useCanvas } from './composables/useCanvas.js'
 import Transformer from './components/Transformer.vue'
 import ToolBar from './components/header-panel/ToolBar.vue'
+import RulerOverlay from './components/RulerOverlay.vue'
 
-// 使用带历史记录的节点管理 store
 const nodeStore = useEditorNodesStore()
 const { nodeList, addNodeWithHistory, updateNodeWithHistory } = nodeStore
 
@@ -154,6 +178,8 @@ const isReady = ref(false)
 const isDragOver = ref(false)
 const isNodeDragging = ref(false)
 const canvasContainer = ref(null)
+const stageViewport = ref(null)
+const RULER_SIZE = 24
 const selectionBox = ref({
   active: false,
   additive: false,
@@ -162,6 +188,26 @@ const selectionBox = ref({
   currentClient: { x: 0, y: 0 },
 })
 const suppressStageClick = ref(false)
+const pointerGuide = ref({
+  visible: false,
+  showVertical: true,
+  showHorizontal: true,
+  viewportX: 0,
+  viewportY: 0,
+  canvasX: 0,
+  canvasY: 0,
+})
+const multiDragState = ref({
+  active: false,
+  leadNodeId: null,
+  leadStart: { x: 0, y: 0 },
+  initialPositions: {},
+})
+const viewportState = ref({
+  x: 0,
+  y: 0,
+  scale: 1,
+})
 
 // 使用 store 中的画布设置状态
 const canvasSettingVisible = computed({
@@ -188,6 +234,29 @@ const getUILayer = () => {
   return uiLayerRef.value?.getNode()
 }
 
+const setStageCursor = (cursor = '') => {
+  const stage = getStage()
+  const container = stage?.container?.()
+
+  if (container) {
+    container.style.cursor = cursor
+  }
+}
+
+const syncViewportState = () => {
+  const stage = getStage()
+  if (!stage) return
+
+  const position = stage.position()
+  const nextScale = stage.scaleX()
+
+  viewportState.value = {
+    x: Number.isFinite(position.x) ? position.x : 0,
+    y: Number.isFinite(position.y) ? position.y : 0,
+    scale: Number.isFinite(nextScale) && nextScale > 0 ? nextScale : 1,
+  }
+}
+
 // 使用画布 composable（合并了控制和交互功能）
 const canvas = useCanvas(getStage, getMainLayer)
 const {
@@ -199,6 +268,7 @@ const {
   canvasInfoText,
   centerCanvas,
   updateContainerSize,
+  stageToCanvas,
   clampToCanvas,
   snapToGrid,
   CANVAS_WIDTH,
@@ -226,10 +296,16 @@ const canvasControls = canvas
 // 当前工具和选择状态
 const currentTool = ref('select')
 const isSelectMode = computed(() => currentTool.value === 'select')
+const hasVisibleRulers = computed(() => canvasState.showRulers)
+const stageViewportStyle = computed(() => ({
+  left: `${hasVisibleRulers.value ? RULER_SIZE : 0}px`,
+  top: `${hasVisibleRulers.value ? RULER_SIZE : 0}px`,
+  right: '0',
+  bottom: '0',
+}))
 
 // 动态计算 stage 配置
 const stageConfig = computed(() => {
-  // 确保容器尺寸和缩放值都是有效数字
   const containerWidth = Math.max(100, canvasState.containerWidth || 1200)
   const containerHeight = Math.max(100, canvasState.containerHeight || 800)
 
@@ -253,6 +329,96 @@ const backgroundRectConfig = computed(() => ({
 
 // 画布信息显示控制
 const showCanvasInfo = computed(() => canvasState.showCanvasInfo)
+const isGuideHighlighted = computed(() => selectionBox.value.active || isNodeDragging.value)
+const shouldShowSelectionGuide = computed(() => selectionBox.value.active)
+
+const clearPointerGuide = () => {
+  pointerGuide.value.visible = false
+}
+
+const updatePointerGuide = (clientX, clientY, options = {}) => {
+  if (!hasVisibleRulers.value) {
+    clearPointerGuide()
+    return
+  }
+
+  if (!shouldShowSelectionGuide.value && !options.force) {
+    clearPointerGuide()
+    return
+  }
+
+  const rect = stageViewport.value?.getBoundingClientRect()
+  if (!rect) return
+
+  let viewportX = clientX - rect.left
+  let viewportY = clientY - rect.top
+  const insideViewport =
+    viewportX >= 0 && viewportX <= rect.width && viewportY >= 0 && viewportY <= rect.height
+
+  if (!insideViewport && !options.clamp) {
+    clearPointerGuide()
+    return
+  }
+
+  viewportX = Math.max(0, Math.min(rect.width, viewportX))
+  viewportY = Math.max(0, Math.min(rect.height, viewportY))
+
+  const canvasPoint = stageToCanvas(viewportX, viewportY)
+
+  pointerGuide.value = {
+    visible: true,
+    showVertical: options.showVertical ?? true,
+    showHorizontal: options.showHorizontal ?? true,
+    viewportX,
+    viewportY,
+    canvasX: canvasPoint.x,
+    canvasY: canvasPoint.y,
+  }
+}
+
+const updateNodeDragGuide = (node) => {
+  if (!hasVisibleRulers.value || !isNodeDragging.value || !node) {
+    clearPointerGuide()
+    return
+  }
+
+  if (selectedIds.value.length > 1 && selectionStore.isSelected(node.id())) {
+    updateSelectionDragGuide()
+    return
+  }
+
+  const bounds = getNodeCanvasBounds(node)
+  updateBoundsDragGuide(bounds)
+}
+
+const updateBoundsDragGuide = (bounds) => {
+  if (!hasVisibleRulers.value || !isNodeDragging.value || !bounds) {
+    clearPointerGuide()
+    return
+  }
+
+  const stageScale = Math.max(0.0001, viewportState.value.scale || 1)
+  const viewportPoint = {
+    x: viewportState.value.x + bounds.x * stageScale,
+    y: viewportState.value.y + bounds.y * stageScale,
+  }
+
+  pointerGuide.value = {
+    visible: true,
+    showVertical: true,
+    showHorizontal: true,
+    viewportX: viewportPoint.x,
+    viewportY: viewportPoint.y,
+    canvasX: bounds.x,
+    canvasY: bounds.y,
+  }
+}
+
+const updateSelectionDragGuide = () => {
+  const bounds = getSelectionBounds()
+  updateBoundsDragGuide(bounds)
+}
+
 const selectionBoxStyle = computed(() => {
   const left = Math.min(selectionBox.value.originClient.x, selectionBox.value.currentClient.x)
   const top = Math.min(selectionBox.value.originClient.y, selectionBox.value.currentClient.y)
@@ -311,7 +477,7 @@ const isMarqueeAvailable = (event) => {
 }
 
 const toContainerPoint = (clientX, clientY) => {
-  const rect = canvasContainer.value?.getBoundingClientRect()
+  const rect = stageViewport.value?.getBoundingClientRect()
   if (!rect) {
     return { x: clientX, y: clientY }
   }
@@ -379,6 +545,7 @@ const handleDocumentMouseMove = (event) => {
   if (!selectionBox.value.active) return
 
   selectionBox.value.currentClient = toContainerPoint(event.clientX, event.clientY)
+  updatePointerGuide(event.clientX, event.clientY, { clamp: true })
 
   if (!selectionBox.value.moved) {
     const distance = Math.hypot(
@@ -401,6 +568,7 @@ const handleDocumentMouseUp = () => {
   }
 
   stopMarqueeSelection()
+  clearPointerGuide()
 }
 
 const startMarqueeSelection = (event) => {
@@ -414,6 +582,8 @@ const startMarqueeSelection = (event) => {
     currentClient: originClient,
   }
 
+  updatePointerGuide(event.evt.clientX, event.evt.clientY, { force: true, clamp: true })
+
   document.addEventListener('mousemove', handleDocumentMouseMove)
   document.addEventListener('mouseup', handleDocumentMouseUp)
 }
@@ -425,12 +595,33 @@ const getSelectedNodes = () => {
   return selectedIds.value.map((id) => mainLayer.findOne(`#${id}`)).filter(Boolean)
 }
 
+const getNodeCanvasBounds = (node) => {
+  const mainLayer = getMainLayer()
+  if (!node || !mainLayer) return null
+
+  const rect = node.getClientRect({ relativeTo: mainLayer })
+  if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y)) {
+    return null
+  }
+
+  return {
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+  }
+}
+
 const getSelectionBounds = () => {
   const nodes = getSelectedNodes()
   if (nodes.length === 0) return null
 
   return nodes.reduce((bounds, node) => {
-    const rect = node.getClientRect()
+    const rect = getNodeCanvasBounds(node)
+    if (!rect) {
+      return bounds
+    }
+
     if (!Number.isFinite(rect.width) || !Number.isFinite(rect.height)) {
       return bounds
     }
@@ -516,7 +707,112 @@ const getNodeCanvasSize = (node) => {
   return { width: 0, height: 0 }
 }
 
+const getNodeDragMetrics = (node) => {
+  const bounds = getNodeCanvasBounds(node)
+  if (!bounds) {
+    const size = getNodeCanvasSize(node)
+    return {
+      width: size.width,
+      height: size.height,
+      offsetX: 0,
+      offsetY: 0,
+    }
+  }
+
+  return {
+    width: bounds.width,
+    height: bounds.height,
+    offsetX: bounds.x - node.x(),
+    offsetY: bounds.y - node.y(),
+  }
+}
+
+const startMultiDrag = (leadNode) => {
+  const initialPositions = getSelectedNodes().reduce((positions, node) => {
+    positions[node.id()] = {
+      x: node.x(),
+      y: node.y(),
+    }
+    return positions
+  }, {})
+
+  multiDragState.value = {
+    active: true,
+    leadNodeId: leadNode.id(),
+    leadStart: {
+      x: leadNode.x(),
+      y: leadNode.y(),
+    },
+    initialPositions,
+  }
+}
+
+const updateMultiDrag = (leadNode) => {
+  if (!multiDragState.value.active || multiDragState.value.leadNodeId !== leadNode.id()) {
+    return
+  }
+
+  const deltaX = leadNode.x() - multiDragState.value.leadStart.x
+  const deltaY = leadNode.y() - multiDragState.value.leadStart.y
+
+  getSelectedNodes().forEach((node) => {
+    if (node.id() === leadNode.id()) return
+
+    const initial = multiDragState.value.initialPositions[node.id()]
+    if (!initial) return
+
+    node.position({
+      x: initial.x + deltaX,
+      y: initial.y + deltaY,
+    })
+  })
+
+  getStage()?.batchDraw()
+}
+
+const finishMultiDrag = () => {
+  if (!multiDragState.value.active) return
+
+  getSelectedNodes().forEach((node) => {
+    updateNodeWithHistory(node.id(), {
+      x: node.x(),
+      y: node.y(),
+    })
+  })
+
+  multiDragState.value = {
+    active: false,
+    leadNodeId: null,
+    leadStart: { x: 0, y: 0 },
+    initialPositions: {},
+  }
+}
+
 // 拖拽处理
+const handleCanvasMouseMove = (event) => {
+  handleMouseMove(event)
+  syncViewportState()
+
+  if (shouldShowSelectionGuide.value) {
+    updatePointerGuide(event.clientX, event.clientY, { clamp: true })
+  }
+}
+
+const handleCanvasMouseUp = (event) => {
+  handleMouseUp(event)
+  syncViewportState()
+
+  if (shouldShowSelectionGuide.value) {
+    updatePointerGuide(event.clientX, event.clientY, { clamp: true })
+  } else {
+    clearPointerGuide()
+  }
+}
+
+const handleCanvasMouseLeave = () => {
+  clearPointerGuide()
+}
+
 const handleDragEnterLocal = (event) => {
   handleDragEnter(event)
   isDragOver.value = true
@@ -544,38 +840,72 @@ const handleNodeDragstart = (e) => {
   const nodeId = e.target.id()
   if (!nodeId) return
 
+  if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
+    stopMarqueeSelection()
+    isNodeDragging.value = true
+    setStageCursor('grabbing')
+    startMultiDrag(e.target)
+    updateSelectionDragGuide()
+    return
+  }
+
   stopMarqueeSelection()
   isNodeDragging.value = true
+  setStageCursor('grabbing')
 
   if (!selectionStore.isSelected(nodeId)) {
     selectionStore.select(nodeId)
   }
+
+  updateNodeDragGuide(e.target)
+}
+
+const handleNodeDragmove = (e) => {
+  const nodeId = e.target.id()
+  if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
+    updateMultiDrag(e.target)
+    updateSelectionDragGuide()
+    return
+  }
+
+  updateNodeDragGuide(e.target)
 }
 
 const handleNodeDragend = (e) => {
+  const nodeId = e.target.id()
+  if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
+    isNodeDragging.value = false
+    setStageCursor('')
+    clearPointerGuide()
+    finishMultiDrag()
+    return
+  }
+
   isNodeDragging.value = false
+  setStageCursor('')
+  clearPointerGuide()
 
   // 使用带历史记录的更新节点方法
-  const nodeId = e.target.id()
   if (nodeId) {
     let newX = e.target.x()
     let newY = e.target.y()
-    const { width, height } = getNodeCanvasSize(e.target)
+    const { width, height, offsetX, offsetY } = getNodeDragMetrics(e.target)
 
-    const clamped = clampToCanvas(newX, newY, width, height)
-    newX = clamped.x
-    newY = clamped.y
+    const clamped = clampToCanvas(newX + offsetX, newY + offsetY, width, height)
+    newX = clamped.x - offsetX
+    newY = clamped.y - offsetY
 
     // 网格对齐
     if (canvasState.snapToGrid) {
       const snapped = snapToGrid(newX, newY)
       newX = snapped.x
       newY = snapped.y
-
-      // 更新节点位置到对齐后的位置
-      e.target.x(newX)
-      e.target.y(newY)
     }
+
+    // 无论是边界裁剪还是网格吸附，都先把最终位置写回当前 Konva 节点，
+    // 避免等待 store 同步重渲染时出现一次“跳动”。
+    e.target.x(newX)
+    e.target.y(newY)
 
     updateNodeWithHistory(nodeId, {
       x: newX,
@@ -592,13 +922,21 @@ const handleStageMouseDown = (event) => {
 }
 
 const handleStageMouseMove = (event) => {
-  // 处理 stage 上的特殊鼠标移动事件
+  syncViewportState()
+  const clientX = event.evt?.clientX
+  const clientY = event.evt?.clientY
+
+  if (shouldShowSelectionGuide.value && Number.isFinite(clientX) && Number.isFinite(clientY)) {
+    updatePointerGuide(clientX, clientY, { clamp: true })
+  }
 }
 
 const handleStageMouseUp = (event) => {
   if (selectionBox.value.active) {
     handleDocumentMouseUp()
   }
+
+  syncViewportState()
 }
 
 const handleStageDragStart = (event) => {
@@ -610,7 +948,12 @@ const handleStageDragEnd = (event) => {
 }
 
 const handleStageTransform = (event) => {
-  // 视口变换统一由 canvas composable 管理
+  syncViewportState()
+}
+
+const handleStageWheel = (event) => {
+  handleWheel(event)
+  syncViewportState()
 }
 
 const handleToggleFullscreen = (isFullscreen) => {
@@ -623,13 +966,15 @@ const handleToggleFullscreen = (isFullscreen) => {
 
 // 容器尺寸监听
 const handleContainerResize = () => {
-  if (canvasContainer.value) {
-    const rect = canvasContainer.value.getBoundingClientRect()
+  if (stageViewport.value || canvasContainer.value) {
+    const target = stageViewport.value ?? canvasContainer.value
+    const rect = target.getBoundingClientRect()
     settingsStore.updateContainerSize(rect.width, rect.height)
 
     const stage = getStage()
     if (stage) {
       canvasControls.panToPosition(stage.x(), stage.y())
+      syncViewportState()
     }
   }
 }
@@ -638,6 +983,12 @@ const handleContainerResize = () => {
 const handleResize = () => {
   handleContainerResize()
 }
+
+watch(hasVisibleRulers, (visible) => {
+  if (!visible) {
+    clearPointerGuide()
+  }
+})
 
 // 组件方法暴露
 defineExpose({
@@ -662,11 +1013,12 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(() => {
       handleContainerResize()
     })
-    resizeObserver.observe(canvasContainer.value)
+    resizeObserver.observe(stageViewport.value ?? canvasContainer.value)
   }
 
   nextTick(() => {
     centerCanvas()
+    syncViewportState()
   })
 })
 
@@ -676,6 +1028,7 @@ onUnmounted(() => {
   resizeObserver?.disconnect()
   stopMarqueeSelection()
   isNodeDragging.value = false
+  setStageCursor('')
 })
 </script>
 
@@ -748,6 +1101,60 @@ onUnmounted(() => {
   background-color: rgba(59, 130, 246, 0.1);
   pointer-events: none;
   z-index: 20;
+}
+
+.stage-viewport {
+  position: absolute;
+  overflow: hidden;
+}
+
+.pointer-guide {
+  position: absolute;
+  pointer-events: none;
+  z-index: 18;
+  opacity: 0.7;
+}
+
+.pointer-guide.active {
+  opacity: 0.9;
+}
+
+.pointer-guide-vertical {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(59, 130, 246, 0.28) 0 6px,
+    transparent 6px 11px
+  );
+}
+
+.pointer-guide-horizontal {
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(59, 130, 246, 0.28) 0 6px,
+    transparent 6px 11px
+  );
+}
+
+.pointer-guide-vertical.active {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(37, 99, 235, 0.42) 0 6px,
+    transparent 6px 11px
+  );
+}
+
+.pointer-guide-horizontal.active {
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(37, 99, 235, 0.42) 0 6px,
+    transparent 6px 11px
+  );
 }
 
 /* 画布信息覆盖层 */
