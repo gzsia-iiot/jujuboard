@@ -1,15 +1,5 @@
 [
   {
-    "id": "-elements-404.jpg",
-    "name": "404",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "jpg",
-    "url": "/elements/404.jpg",
-    "width": 1206,
-    "height": 607
-  },
-  {
     "id": "-elements-bi-baojing-bg.png",
     "name": "baojing-bg",
     "component": "arc-image",
@@ -19,16 +9,7 @@
     "width": 426,
     "height": 36
   },
-  {
-    "id": "-elements-bi-bg.jpg",
-    "name": "bg",
-    "component": "arc-image",
-    "category": "bi",
-    "type": "jpg",
-    "url": "/elements/bi/bg.jpg",
-    "width": 1920,
-    "height": 1080
-  },
+
   {
     "id": "-elements-bi-card-bg-454-641.png",
     "name": "card-bg-454-641",
@@ -570,26 +551,6 @@
     "height": 100
   },
   {
-    "id": "-elements-config-temp.png",
-    "name": "config-temp",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/config-temp.png",
-    "width": 243,
-    "height": 177
-  },
-  {
-    "id": "-elements-dashboard.png",
-    "name": "dashboard",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/dashboard.png",
-    "width": 32,
-    "height": 32
-  },
-  {
     "id": "-elements-device-alarm.svg",
     "name": "alarm",
     "component": "arc-image",
@@ -949,46 +910,7 @@
     "width": 100,
     "height": 100
   },
-  {
-    "id": "-elements-device-weather1.png",
-    "name": "weather1",
-    "component": "arc-image",
-    "category": "device",
-    "type": "png",
-    "url": "/elements/device/weather1.png",
-    "width": 165,
-    "height": 56
-  },
-  {
-    "id": "-elements-device-weather2.png",
-    "name": "weather2",
-    "component": "arc-image",
-    "category": "device",
-    "type": "png",
-    "url": "/elements/device/weather2.png",
-    "width": 269,
-    "height": 24
-  },
-  {
-    "id": "-elements-device-weather3.png",
-    "name": "weather3",
-    "component": "arc-image",
-    "category": "device",
-    "type": "png",
-    "url": "/elements/device/weather3.png",
-    "width": 337,
-    "height": 117
-  },
-  {
-    "id": "-elements-device-weather4.png",
-    "name": "weather4",
-    "component": "arc-image",
-    "category": "device",
-    "type": "png",
-    "url": "/elements/device/weather4.png",
-    "width": 652,
-    "height": 59
-  },
+
   {
     "id": "-elements-device-white-bg.png",
     "name": "white-bg",
@@ -999,46 +921,7 @@
     "width": 1073,
     "height": 216
   },
-  {
-    "id": "-elements-drag-bg.png",
-    "name": "drag-bg",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/drag-bg.png",
-    "width": 20,
-    "height": 20
-  },
-  {
-    "id": "-elements-empty.png",
-    "name": "empty",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/empty.png",
-    "width": 182,
-    "height": 130
-  },
-  {
-    "id": "-elements-errorMessage.png",
-    "name": "errorMessage",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/errorMessage.png",
-    "width": 163,
-    "height": 124
-  },
-  {
-    "id": "-elements-errorMessage1.png",
-    "name": "errorMessage1",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/errorMessage1.png",
-    "width": 54,
-    "height": 60
-  },
+
   {
     "id": "-elements-graphical-arrow1.svg",
     "name": "arrow1",
@@ -1249,46 +1132,7 @@
     "width": 30,
     "height": 30
   },
-  {
-    "id": "-elements-infoMessage.png",
-    "name": "infoMessage",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/infoMessage.png",
-    "width": 163,
-    "height": 111
-  },
-  {
-    "id": "-elements-login-bg.jpg",
-    "name": "login-bg",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "jpg",
-    "url": "/elements/login-bg.jpg",
-    "width": 1920,
-    "height": 1080
-  },
-  {
-    "id": "-elements-login-btn.png",
-    "name": "login-btn",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/login-btn.png",
-    "width": 380,
-    "height": 50
-  },
-  {
-    "id": "-elements-loginImg.png",
-    "name": "loginImg",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/loginImg.png",
-    "width": 66,
-    "height": 66
-  },
+
   {
     "id": "-elements-menu-cwfmh.png",
     "name": "cwfmh",
@@ -1319,16 +1163,7 @@
     "width": 300,
     "height": 300
   },
-  {
-    "id": "-elements-successMessage.png",
-    "name": "successMessage",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/successMessage.png",
-    "width": 62,
-    "height": 57
-  },
+
   {
     "id": "-elements-svg-DY-DY(1).svg",
     "name": "DY(1)",
@@ -10608,25 +10443,5 @@
     "url": "/elements/svg/YX/YX(9).svg",
     "width": 100,
     "height": 100
-  },
-  {
-    "id": "-elements-userTemp.jpg",
-    "name": "userTemp",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "jpg",
-    "url": "/elements/userTemp.jpg",
-    "width": 42,
-    "height": 44
-  },
-  {
-    "id": "-elements-warningMessage.png",
-    "name": "warningMessage",
-    "component": "arc-image",
-    "category": "elements",
-    "type": "png",
-    "url": "/elements/warningMessage.png",
-    "width": 43,
-    "height": 60
   }
 ]

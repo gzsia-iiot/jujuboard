@@ -171,15 +171,15 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: 0;
   width: 24px;
   height: 24px;
-  background: rgba(255, 255, 255, 0.96);
-  border-right: 1px solid #d1d5db;
-  border-bottom: 1px solid #d1d5db;
+  background: rgba(71, 85, 105, 0.96);
+  border-right: 1px solid rgba(203, 213, 225, 0.24);
+  border-bottom: 1px solid rgba(203, 213, 225, 0.24);
 }
 
 .ruler-track {
   position: absolute;
-  background: rgba(255, 255, 255, 0.96);
-  color: #6b7280;
+  background: rgba(71, 85, 105, 0.96);
+  color: #f1f5f9;
   overflow: hidden;
 }
 
@@ -188,7 +188,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: v-bind('`${rulerSize}px`');
   right: 0;
   height: v-bind('`${rulerSize}px`');
-  border-bottom: 1px solid #d1d5db;
+  border-bottom: 1px solid rgba(203, 213, 225, 0.24);
 }
 
 .ruler-track-vertical {
@@ -196,7 +196,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: 0;
   bottom: 0;
   width: v-bind('`${rulerSize}px`');
-  border-right: 1px solid #d1d5db;
+  border-right: 1px solid rgba(203, 213, 225, 0.24);
 }
 
 .ruler-tick-wrapper {
@@ -285,8 +285,8 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
 
 .ruler-tick {
   position: absolute;
-  background: #6b7280;
-  opacity: 0.8;
+  background: rgba(241, 245, 249, 0.76);
+  opacity: 0.74;
 }
 
 .ruler-tick-horizontal {
@@ -327,7 +327,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   position: absolute;
   font-size: 10px;
   line-height: 1;
-  color: #4b5563;
+  color: #f8fafc;
   white-space: nowrap;
   font-weight: 500;
 }
@@ -338,9 +338,13 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
 }
 
 .ruler-label-vertical {
-  top: 3px;
-  right: 2px;
-  transform: rotate(-90deg);
-  transform-origin: top right;
+  top: 2px;
+  left: 2px;
+  right: auto;
+  transform: rotate(180deg);
+  transform-origin: center;
+  writing-mode: vertical-lr;
+  text-orientation: mixed;
+  line-height: 0.9;
 }
 </style>
