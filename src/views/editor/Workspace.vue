@@ -51,7 +51,7 @@
           />
 
           <div ref="stageViewport" class="absolute stage-viewport" :style="stageViewportStyle">
-            <div class="absolute inset-0" :style="canvasBackgroundStyle"></div>
+            <div class="canvas-background" :style="[canvasAreaStyle, canvasBackgroundStyle]"></div>
 
             <div
               v-if="hasVisibleRulers && pointerGuide.visible && pointerGuide.showVertical"
@@ -218,7 +218,6 @@ const canvasSettingVisible = computed({
 // Template refs
 const stageRef = useTemplateRef('stage')
 const mainLayerRef = useTemplateRef('mainLayer')
-const backgroundLayerRef = useTemplateRef('backgroundLayer')
 const uiLayerRef = useTemplateRef('uiLayer')
 
 const getStage = () => {
@@ -226,9 +225,6 @@ const getStage = () => {
 }
 const getMainLayer = () => {
   return mainLayerRef.value?.getNode()
-}
-const getBackgroundLayer = () => {
-  return backgroundLayerRef.value?.getNode()
 }
 const getUILayer = () => {
   return uiLayerRef.value?.getNode()
@@ -257,13 +253,14 @@ const syncViewportState = () => {
   }
 }
 
-// 使用画布 composable（合并了控制和交互功能）
+// useCanvas 是当前唯一的画布控制入口，统一处理视口和交互逻辑。
 const canvas = useCanvas(getStage, getMainLayer)
 const {
   canvasState,
   interactionState,
   showCanvasBounds,
   canvasBoundsStyle,
+  canvasAreaStyle,
   canvasBackgroundStyle,
   canvasInfoText,
   centerCanvas,
@@ -271,8 +268,6 @@ const {
   stageToCanvas,
   clampToCanvas,
   snapToGrid,
-  CANVAS_WIDTH,
-  CANVAS_HEIGHT,
   MIN_SCALE,
   MAX_SCALE,
   // 交互事件
@@ -290,7 +285,7 @@ const {
   handleDrop: handleCanvasDrop,
 } = canvas
 
-// 为了向后兼容，保持 canvasControls 引用
+// 现有工具栏和快捷键仍通过 canvasControls 访问画布能力。
 const canvasControls = canvas
 
 // 当前工具和选择状态
@@ -315,17 +310,6 @@ const stageConfig = computed(() => {
     draggable: false,
   }
 })
-
-// 背景矩形配置
-const backgroundRectConfig = computed(() => ({
-  x: 0,
-  y: 0,
-  width: CANVAS_WIDTH || 1920,
-  height: CANVAS_HEIGHT || 1080,
-  fill: '#ffffff',
-  stroke: '#e5e7eb',
-  strokeWidth: 1,
-}))
 
 // 画布信息显示控制
 const showCanvasInfo = computed(() => canvasState.showCanvasInfo)
@@ -990,11 +974,21 @@ watch(hasVisibleRulers, (visible) => {
   }
 })
 
+watch(
+  () => [canvasState.width, canvasState.height],
+  () => {
+    const stage = getStage()
+    if (!stage) return
+
+    canvasControls.panToPosition(stage.x(), stage.y())
+    syncViewportState()
+  },
+)
+
 // 组件方法暴露
 defineExpose({
   getStage,
   getMainLayer,
-  getBackgroundLayer,
   getUILayer,
   canvasControls,
   canvas,
@@ -1036,6 +1030,10 @@ onUnmounted(() => {
 .drag-over {
   border: 2px dashed #3b82f6;
   background-color: rgba(59, 130, 246, 0.05);
+}
+
+.canvas-background {
+  box-shadow: 0 0 0 1px #d1d5db;
 }
 
 /* 画布容器样式 */

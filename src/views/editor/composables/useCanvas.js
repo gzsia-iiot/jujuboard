@@ -3,8 +3,8 @@ import { storeToRefs } from 'pinia'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 
 /**
- * 画布控制和交互相关的组合式函数
- * 提供画布的缩放、平移、适配、鼠标键盘交互等功能
+ * 编辑器画布的唯一控制入口。
+ * 统一处理视口、网格、缩放、平移以及鼠标/触摸交互。
  */
 export function useCanvas(getStage, getMainLayer) {
   const settingsStore = useEditorSettingsStore()
@@ -25,6 +25,90 @@ export function useCanvas(getStage, getMainLayer) {
 
   const VIEWPORT_PADDING = 240
   let drawFrameId = 0
+  const viewportState = ref({
+    x: 0,
+    y: 0,
+    scaleX: scale.value || 1,
+    scaleY: scale.value || 1,
+  })
+
+  const getCanvasSize = () => ({
+    width: Math.max(1, canvasState.width || CANVAS_WIDTH),
+    height: Math.max(1, canvasState.height || CANVAS_HEIGHT),
+  })
+
+  const withAlpha = (color, alpha) => {
+    if (typeof color !== 'string') {
+      return `rgba(203, 213, 225, ${alpha})`
+    }
+
+    if (color.startsWith('#')) {
+      let hex = color.slice(1)
+
+      if (hex.length === 3) {
+        hex = hex
+          .split('')
+          .map((char) => `${char}${char}`)
+          .join('')
+      }
+
+      if (hex.length === 6) {
+        const red = parseInt(hex.slice(0, 2), 16)
+        const green = parseInt(hex.slice(2, 4), 16)
+        const blue = parseInt(hex.slice(4, 6), 16)
+
+        if ([red, green, blue].every(Number.isFinite)) {
+          return `rgba(${red}, ${green}, ${blue}, ${alpha})`
+        }
+      }
+    }
+
+    return color
+  }
+
+  const getGridPatternStyle = (scaleValue) => {
+    const minorGridSize = GRID_SIZE * scaleValue
+    const majorGridSize = minorGridSize * 5
+    const baseGridColor = settingsStore.themeSettings.gridColor || '#cbd5e1'
+
+    if (majorGridSize < 10) {
+      return null
+    }
+
+    const showMinorGrid = minorGridSize >= 8
+    const majorGridColor = withAlpha(baseGridColor, minorGridSize >= 16 ? 0.7 : 0.58)
+    const minorGridColor = withAlpha(baseGridColor, minorGridSize >= 16 ? 0.34 : 0.24)
+
+    if (!showMinorGrid) {
+      return {
+        backgroundImage: [
+          `linear-gradient(to right, ${majorGridColor} 1px, transparent 1px)`,
+          `linear-gradient(to bottom, ${majorGridColor} 1px, transparent 1px)`,
+        ].join(', '),
+        backgroundSize: [
+          `${majorGridSize}px ${majorGridSize}px`,
+          `${majorGridSize}px ${majorGridSize}px`,
+        ].join(', '),
+        backgroundPosition: '0 0, 0 0',
+      }
+    }
+
+    return {
+      backgroundImage: [
+        `linear-gradient(to right, ${majorGridColor} 1px, transparent 1px)`,
+        `linear-gradient(to bottom, ${majorGridColor} 1px, transparent 1px)`,
+        `linear-gradient(to right, ${minorGridColor} 1px, transparent 1px)`,
+        `linear-gradient(to bottom, ${minorGridColor} 1px, transparent 1px)`,
+      ].join(', '),
+      backgroundSize: [
+        `${majorGridSize}px ${majorGridSize}px`,
+        `${majorGridSize}px ${majorGridSize}px`,
+        `${minorGridSize}px ${minorGridSize}px`,
+        `${minorGridSize}px ${minorGridSize}px`,
+      ].join(', '),
+      backgroundPosition: '0 0, 0 0, 0 0, 0 0',
+    }
+  }
 
   // ========== 交互状态 ==========
   const interactionState = ref({
@@ -54,61 +138,74 @@ export function useCanvas(getStage, getMainLayer) {
     lastTime: 0,
   }
 
+  const syncViewportState = (stage = getStage?.()) => {
+    if (!stage) return
+
+    const stagePos = stage.position()
+    const stageScale = stage.scale()
+
+    viewportState.value = {
+      x: Number.isFinite(stagePos.x) ? stagePos.x : 0,
+      y: Number.isFinite(stagePos.y) ? stagePos.y : 0,
+      scaleX: Number.isFinite(stageScale.x) && stageScale.x > 0 ? stageScale.x : 1,
+      scaleY: Number.isFinite(stageScale.y) && stageScale.y > 0 ? stageScale.y : 1,
+    }
+  }
+
   // ========== 计算属性 ==========
   const canvasBoundsStyle = computed(() => {
     if (!showCanvasBounds.value) return {}
 
-    const stage = getStage?.()
-    if (!stage) return {}
-
-    const stagePos = stage.position()
-    const stageScale = stage.scale()
+    const { width: canvasWidth, height: canvasHeight } = getCanvasSize()
 
     // 确保所有值都是有效数字
-    const posX = isFinite(stagePos.x) ? stagePos.x : 0
-    const posY = isFinite(stagePos.y) ? stagePos.y : 0
-    const scaleX = isFinite(stageScale.x) && stageScale.x > 0 ? stageScale.x : 1
-    const scaleY = isFinite(stageScale.y) && stageScale.y > 0 ? stageScale.y : 1
+    const posX = viewportState.value.x
+    const posY = viewportState.value.y
+    const scaleX = viewportState.value.scaleX
+    const scaleY = viewportState.value.scaleY
 
     return {
       left: `${posX}px`,
       top: `${posY}px`,
-      width: `${CANVAS_WIDTH * scaleX}px`,
-      height: `${CANVAS_HEIGHT * scaleY}px`,
+      width: `${canvasWidth * scaleX}px`,
+      height: `${canvasHeight * scaleY}px`,
       transform: 'translate(0, 0)',
     }
   })
 
+  const canvasAreaStyle = computed(() => {
+    const { width: canvasWidth, height: canvasHeight } = getCanvasSize()
+    const posX = viewportState.value.x
+    const posY = viewportState.value.y
+    const scaleX = viewportState.value.scaleX
+    const scaleY = viewportState.value.scaleY
+
+    return {
+      position: 'absolute',
+      left: `${posX}px`,
+      top: `${posY}px`,
+      width: `${canvasWidth * scaleX}px`,
+      height: `${canvasHeight * scaleY}px`,
+      pointerEvents: 'none',
+      overflow: 'hidden',
+    }
+  })
+
   const canvasBackgroundStyle = computed(() => {
-    if (!canvasState.showGrid) return {}
-
-    const stage = getStage?.()
-    if (!stage) return {}
-
-    const stagePos = stage.position()
-    const stageScale = stage.scale()
-
-    // 确保所有值都是有效数字
-    const posX = isFinite(stagePos.x) ? stagePos.x : 0
-    const posY = isFinite(stagePos.y) ? stagePos.y : 0
-    const scaleX = isFinite(stageScale.x) && stageScale.x > 0 ? stageScale.x : 1
-
-    const gridSize = GRID_SIZE * scaleX
-
-    const offsetX = posX % gridSize
-    const offsetY = posY % gridSize
-
-    // 获取背景色
     const bgColor = settingsStore.themeSettings.canvasBackground || '#ffffff'
+    const scaleX = viewportState.value.scaleX
+    const gridPatternStyle = getGridPatternStyle(scaleX)
+
+    if (!canvasState.showGrid) {
+      return {
+        backgroundColor: bgColor,
+      }
+    }
 
     return {
       backgroundColor: bgColor,
-      backgroundImage: `
-        linear-gradient(to right, #e5e7eb 1px, transparent 1px),
-        linear-gradient(to bottom, #e5e7eb 1px, transparent 1px)
-      `,
-      backgroundSize: `${gridSize}px ${gridSize}px`,
-      backgroundPosition: `${offsetX}px ${offsetY}px`,
+      ...(gridPatternStyle || {}),
+      backgroundRepeat: 'repeat',
     }
   })
 
@@ -149,8 +246,9 @@ export function useCanvas(getStage, getMainLayer) {
 
   const clampStagePosition = (position, scaleValue = scale.value || 1) => {
     const { width: containerWidth, height: containerHeight } = getContainerSize()
-    const scaledCanvasWidth = CANVAS_WIDTH * scaleValue
-    const scaledCanvasHeight = CANVAS_HEIGHT * scaleValue
+    const { width: canvasWidth, height: canvasHeight } = getCanvasSize()
+    const scaledCanvasWidth = canvasWidth * scaleValue
+    const scaledCanvasHeight = canvasHeight * scaleValue
     const padding = getViewportPadding(scaleValue)
 
     let minX = containerWidth - scaledCanvasWidth - padding
@@ -211,6 +309,7 @@ export function useCanvas(getStage, getMainLayer) {
     }
 
     stage.position(clampedPosition)
+    syncViewportState(stage)
     requestStageDraw()
   }
 
@@ -497,8 +596,9 @@ export function useCanvas(getStage, getMainLayer) {
     const containerWidth = canvasState.containerWidth || 1200
     const containerHeight = canvasState.containerHeight || 800
     const currentScale = scale.value || 1
-    const canvasWidth = CANVAS_WIDTH * currentScale
-    const canvasHeight = CANVAS_HEIGHT * currentScale
+    const { width: canvasWidthValue, height: canvasHeightValue } = getCanvasSize()
+    const canvasWidth = canvasWidthValue * currentScale
+    const canvasHeight = canvasHeightValue * currentScale
 
     applyViewport({
       nextPosition: {
@@ -563,9 +663,11 @@ export function useCanvas(getStage, getMainLayer) {
   }
 
   const clampToCanvas = (x, y, width = 0, height = 0) => {
+    const { width: canvasWidth, height: canvasHeight } = getCanvasSize()
+
     return {
-      x: Math.max(0, Math.min(CANVAS_WIDTH - width, x)),
-      y: Math.max(0, Math.min(CANVAS_HEIGHT - height, y)),
+      x: Math.max(0, Math.min(canvasWidth - width, x)),
+      y: Math.max(0, Math.min(canvasHeight - height, y)),
     }
   }
 
@@ -1002,6 +1104,7 @@ export function useCanvas(getStage, getMainLayer) {
     // 添加全局键盘事件监听
     document.addEventListener('keydown', handleKeyDown)
     document.addEventListener('keyup', handleKeyUp)
+    syncViewportState()
   })
 
   onUnmounted(() => {
@@ -1026,6 +1129,7 @@ export function useCanvas(getStage, getMainLayer) {
     // ========== 计算属性 ==========
     showCanvasBounds,
     canvasBoundsStyle,
+    canvasAreaStyle,
     canvasBackgroundStyle,
     canvasInfoText,
 
@@ -1085,6 +1189,7 @@ export function useCanvas(getStage, getMainLayer) {
     getCanvasMousePosition,
     startPanning,
     stopPanning,
+    syncViewportState,
 
     // ========== 常量 ==========
     CANVAS_WIDTH,

@@ -50,7 +50,7 @@ export const useEditorSettingsStore = defineStore(
     const themeSettings = reactive({
       theme: 'light', // 'light', 'dark', 'auto'
       backgroundColor: '#f5f5f5',
-      gridColor: '#e5e7eb',
+      gridColor: '#cbd5e1',
       canvasBackground: '#ffffff',
       selectionColor: '#3b82f6',
     })
