@@ -105,12 +105,6 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
   const hasNodes = computed(() => nodeCount.value > 0)
   const nodeIds = computed(() => nodes.value.map((n) => n.id))
 
-  // 历史记录状态
-  const canUndo = computed(() => commandHistory.canUndo())
-  const canRedo = computed(() => commandHistory.canRedo())
-  const historyInfo = computed(() => commandHistory.getHistoryInfo())
-  const hasUnsavedChanges = computed(() => commandHistory.hasUnsavedChanges())
-
   // 基础节点操作
   const createNode = (element, position) =>
     createNodeData(element, position, settingsStore.themeSettings)
