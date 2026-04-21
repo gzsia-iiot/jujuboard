@@ -532,12 +532,12 @@ export function useCanvas(getStage, getMainLayer) {
 
   const zoomToFit = () => {
     const stage = getStage?.()
-    const mainLayer = getMainLayer?.()
-    if (!stage || !mainLayer) return
+    if (!stage) return
 
     try {
-      const nodes = mainLayer.children
-      if (nodes.length === 0) {
+      const { width: canvasWidth, height: canvasHeight } = getCanvasSize()
+
+      if (canvasWidth <= 0 || canvasHeight <= 0) {
         setScale(1)
         nextTick(() => {
           centerCanvas()
@@ -545,29 +545,15 @@ export function useCanvas(getStage, getMainLayer) {
         return
       }
 
-      // 获取所有节点的边界
-      const box = mainLayer.getClientRect()
-      const padding = 100
-
-      const contentWidth = box.width
-      const contentHeight = box.height
-
-      const stageContainer = stage.container()
-      const availableWidth = stageContainer.clientWidth - padding * 2
-      const availableHeight = stageContainer.clientHeight - padding * 2
-
-      const scaleX = availableWidth / contentWidth
-      const scaleY = availableHeight / contentHeight
-
-      const optimalScale = Math.min(scaleX, scaleY)
-      const finalScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, optimalScale))
-
-      const targetPosition = {
-        x: (canvasState.containerWidth - contentWidth * finalScale) / 2 - box.x * finalScale,
-        y: (canvasState.containerHeight - contentHeight * finalScale) / 2 - box.y * finalScale,
-      }
-
-      applyViewport({ nextScale: finalScale, nextPosition: targetPosition })
+      zoomToRect(
+        {
+          x: 0,
+          y: 0,
+          width: canvasWidth,
+          height: canvasHeight,
+        },
+        { padding: 80 },
+      )
     } catch (error) {
       console.error('缩放到适合时出错:', error)
       setScale(1)

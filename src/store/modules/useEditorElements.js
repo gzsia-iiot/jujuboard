@@ -1,6 +1,31 @@
-import { ref, computed } from 'vue'
+import { ref, computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import defaultImageElements from '@/assets/elements-manifest.json'
+
+const FALLBACK_CATEGORY = '未分类'
+
+/**
+ * 规范化搜索关键词
+ * @param {string} query - 搜索关键词
+ * @returns {string} 规范化后的关键词
+ */
+const normalizeQuery = (query) => (typeof query === 'string' ? query.trim().toLowerCase() : '')
+
+/**
+ * 创建元素搜索文本
+ * @param {Object} element - 元素对象
+ * @returns {string} 搜索文本
+ */
+const createElementSearchText = (element) => {
+  return [element.name, element.category].filter(Boolean).join(' ').toLowerCase()
+}
+
+/**
+ * 解析默认元素列表
+ * @param {Array} elementList - 元素列表
+ * @returns {Array} 可用元素列表
+ */
+const resolveElements = (elementList) => (Array.isArray(elementList) ? elementList : [])
 
 /**
  * 生成元素分类映射
@@ -9,7 +34,7 @@ import defaultImageElements from '@/assets/elements-manifest.json'
  */
 const generateCategoryElements = (elementList) => {
   return elementList.reduce((categoryMap, element) => {
-    const category = element.category || '未分类'
+    const category = element.category || FALLBACK_CATEGORY
     if (!categoryMap[category]) {
       categoryMap[category] = []
     }
@@ -19,54 +44,62 @@ const generateCategoryElements = (elementList) => {
 }
 
 /**
- * 匹配元素搜索条件
- * @param {Object} element - 元素对象
- * @param {string} query - 搜索关键词
- * @returns {boolean} 是否匹配
- */
-const matchElement = (element, query) => {
-  const queryLower = query.toLowerCase()
-  const name = String(element.name || '').toLowerCase()
-  const category = String(element.category || '').toLowerCase()
-  return name.includes(queryLower) || category.includes(queryLower)
-}
-
-/**
  * 编辑器元素管理 Store
  */
 export const useEditorElementsStore = defineStore('editor-elements', () => {
   // 元素列表
-  const elements = ref(Array.isArray(defaultImageElements) ? [...defaultImageElements] : [])
+  const elements = shallowRef(resolveElements(defaultImageElements))
+
+  // 搜索关键词
+  const searchQuery = ref('')
+
+  // 元素搜索索引
+  const indexedElements = computed(() => {
+    return elements.value.map((element) => ({
+      element,
+      searchText: createElementSearchText(element),
+    }))
+  })
+
+  // 当前搜索关键词
+  const normalizedSearchQuery = computed(() => normalizeQuery(searchQuery.value))
+
+  // 过滤后的元素列表
+  const filteredElements = computed(() => {
+    if (!normalizedSearchQuery.value) {
+      return elements.value
+    }
+
+    return indexedElements.value
+      .filter(({ searchText }) => searchText.includes(normalizedSearchQuery.value))
+      .map(({ element }) => element)
+  })
 
   // 按分类组织的元素映射
   const elementsCategoryMap = computed(() => generateCategoryElements(elements.value))
 
   // 过滤后的分类元素映射
-  const elementsCategoryFilterMap = ref(elementsCategoryMap.value)
+  const elementsCategoryFilterMap = computed(() => generateCategoryElements(filteredElements.value))
 
   /**
-   * 搜索元素
+   * 设置搜索关键词
    * @param {string} query - 搜索关键词
    */
   const searchElements = (query) => {
-    if (!query?.trim()) {
-      elementsCategoryFilterMap.value = elementsCategoryMap.value
-      return
-    }
-
-    const filteredList = elements.value.filter((el) => matchElement(el, query))
-    elementsCategoryFilterMap.value = generateCategoryElements(filteredList)
+    searchQuery.value = typeof query === 'string' ? query : ''
   }
 
   /**
    * 重置搜索过滤
    */
   const resetFilter = () => {
-    elementsCategoryFilterMap.value = elementsCategoryMap.value
+    searchQuery.value = ''
   }
 
   return {
     elements,
+    searchQuery,
+    filteredElements,
     elementsCategoryMap,
     elementsCategoryFilterMap,
     searchElements,

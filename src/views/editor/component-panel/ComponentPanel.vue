@@ -5,7 +5,7 @@
         v-model="searchQuery"
         placeholder="搜索组件..."
         @search="handleSearch"
-        @press-enter="handleSearch"
+        @press-enter="handlePressEnter"
         allow-clear
       ></ar-input-search>
     </div>
@@ -43,18 +43,20 @@
 
 <script setup>
 import { ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useEditorElementsStore } from '@/store/modules/useEditorElements'
 
-const {
-  elements,
-  elementsCategoryFilterMap: categoryElements,
-  searchElements,
-} = useEditorElementsStore()
+const elementsStore = useEditorElementsStore()
+const { elementsCategoryFilterMap: categoryElements, searchQuery } = storeToRefs(elementsStore)
+const { searchElements } = elementsStore
 
 const activeCategoryKeys = ref(['public'])
 
-const searchQuery = ref('')
-const handleSearch = () => {
+const handleSearch = (value) => {
+  searchElements(value ?? searchQuery.value)
+}
+
+const handlePressEnter = () => {
   searchElements(searchQuery.value)
 }
 
