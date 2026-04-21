@@ -2,6 +2,7 @@ import { ref, readonly, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { getUUID } from '@/utils'
 import { useEditorHistoryStore } from '@/store/modules/useEditorHistory'
+import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import {
   AddNodeCommand,
   RemoveNodeCommand,
@@ -23,6 +24,24 @@ const DEFAULT_NODE_PROPS = {
 
 const DEFAULT_POSITION = { x: 100, y: 100 }
 const DUPLICATE_OFFSET = { x: 20, y: 20 }
+
+const mergeDefaultStyleProps = (element, themeSettings) => {
+  const nextElement = { ...element }
+
+  if (Object.prototype.hasOwnProperty.call(element, 'fill')) {
+    nextElement.fill = themeSettings.defaultFill
+  }
+
+  if (Object.prototype.hasOwnProperty.call(element, 'stroke')) {
+    nextElement.stroke = themeSettings.defaultStroke
+  }
+
+  if (Object.prototype.hasOwnProperty.call(element, 'strokeWidth')) {
+    nextElement.strokeWidth = themeSettings.defaultStrokeWidth
+  }
+
+  return nextElement
+}
 
 const EXAMPLE_NODES = [
   {
@@ -53,8 +72,8 @@ const EXAMPLE_NODES = [
 ]
 
 // 工具函数
-const createNodeData = (element, position = DEFAULT_POSITION) => ({
-  ...element,
+const createNodeData = (element, position = DEFAULT_POSITION, themeSettings) => ({
+  ...mergeDefaultStyleProps(element, themeSettings),
   id: getUUID(),
   x: position.x,
   y: position.y,
@@ -75,6 +94,7 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
   const nodes = ref([...EXAMPLE_NODES])
 
   const historyStore = useEditorHistoryStore()
+  const settingsStore = useEditorSettingsStore()
 
   // 基础查询
   const findNode = (id) => nodes.value.find((n) => n.id === id)
@@ -92,7 +112,8 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
   const hasUnsavedChanges = computed(() => commandHistory.hasUnsavedChanges())
 
   // 基础节点操作
-  const createNode = (element, position) => createNodeData(element, position)
+  const createNode = (element, position) =>
+    createNodeData(element, position, settingsStore.themeSettings)
 
   const addNode = (element, position) => {
     const newNode = createNode(element, position)

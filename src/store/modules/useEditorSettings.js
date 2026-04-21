@@ -52,6 +52,9 @@ export const useEditorSettingsStore = defineStore(
       backgroundColor: '#f5f5f5',
       gridColor: '#cbd5e1',
       canvasBackground: '#ffffff',
+      defaultFill: '#ffffff',
+      defaultStroke: '#1f2937',
+      defaultStrokeWidth: 1,
       selectionColor: '#3b82f6',
     })
 
@@ -159,6 +162,10 @@ export const useEditorSettingsStore = defineStore(
       canvasState.snapToGrid = false
       canvasState.showCanvasInfo = false
       canvasState.isPanning = false
+
+      themeSettings.defaultFill = '#ffffff'
+      themeSettings.defaultStroke = '#1f2937'
+      themeSettings.defaultStrokeWidth = 1
 
       sidebarSettings.leftVisible = true
       sidebarSettings.rightVisible = true

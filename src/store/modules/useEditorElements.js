@@ -1,6 +1,7 @@
 import { ref, computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import defaultImageElements from '@/assets/elements-manifest.json'
+import { builtInEditorElements } from '@/elements/builtInElements'
 
 const FALLBACK_CATEGORY = '未分类'
 
@@ -27,6 +28,11 @@ const createElementSearchText = (element) => {
  */
 const resolveElements = (elementList) => (Array.isArray(elementList) ? elementList : [])
 
+const getDefaultElements = () => [
+  ...builtInEditorElements,
+  ...resolveElements(defaultImageElements),
+]
+
 /**
  * 生成元素分类映射
  * @param {Array} elementList - 元素列表
@@ -48,7 +54,7 @@ const generateCategoryElements = (elementList) => {
  */
 export const useEditorElementsStore = defineStore('editor-elements', () => {
   // 元素列表
-  const elements = shallowRef(resolveElements(defaultImageElements))
+  const elements = shallowRef(getDefaultElements())
 
   // 搜索关键词
   const searchQuery = ref('')
