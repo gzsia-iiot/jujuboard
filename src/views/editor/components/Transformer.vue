@@ -1,6 +1,6 @@
 <template>
   <konva-transformer
-    v-if="hasSelectedNode"
+    v-if="shouldShowTransformer"
     ref="transformer"
     :config="transformerConfig"
     @transformend="handleTransformEnd"
@@ -14,6 +14,7 @@ import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 // 使用节点管理 store
 const nodeManager = useEditorNodesStore()
 const { updateNodeWithHistory } = nodeManager
+const { nodeList } = nodeManager
 
 const { selectedNodeIds, getStage, getMainLayer } = defineProps({
   selectedNodeIds: {
@@ -40,7 +41,77 @@ const hasSelectedNode = computed(() => {
   return selectedNodeIds.length > 0
 })
 
-// 获取选中的节点实例
+const arrowComponents = new Set(['arc-arrow'])
+const pointLineComponents = new Set(['arc-line'])
+
+const selectedNodes = computed(() => getSelectedNodes())
+
+const selectedNodeComponents = computed(() => {
+  return selectedNodes.value.map((node) => node.getAttrs()?.component).filter(Boolean)
+})
+
+const isSingleArrowSelected = computed(() => {
+  return (
+    selectedNodeComponents.value.length === 1 &&
+    arrowComponents.has(selectedNodeComponents.value[0])
+  )
+})
+
+const isSinglePointLineSelected = computed(() => {
+  return (
+    selectedNodeComponents.value.length === 1 &&
+    pointLineComponents.has(selectedNodeComponents.value[0])
+  )
+})
+
+const shouldShowTransformer = computed(() => hasSelectedNode.value)
+
+const getLinearConnectorBounds = (node) => {
+  const mainLayer = getMainLayer()
+  if (!mainLayer) return null
+
+  return node.getClientRect({ relativeTo: mainLayer, skipShadow: true })
+}
+
+const getMinimumBoxSize = (box) => {
+  return {
+    width: Math.abs(box.width) < 20 ? 1 : 20,
+    height: Math.abs(box.height) < 20 ? 1 : 20,
+  }
+}
+
+const toPointPairs = (pointList) => {
+  if (!Array.isArray(pointList)) return []
+
+  const points = []
+  for (let index = 0; index < pointList.length; index += 2) {
+    const x = pointList[index]
+    const y = pointList[index + 1]
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      points.push({ x, y })
+    }
+  }
+  return points
+}
+
+const flattenPoints = (points) => points.flatMap((point) => [point.x, point.y])
+
+const getPointBounds = (points) => {
+  const xValues = points.map((point) => point.x)
+  const yValues = points.map((point) => point.y)
+  const minX = Math.min(...xValues)
+  const minY = Math.min(...yValues)
+  const maxX = Math.max(...xValues)
+  const maxY = Math.max(...yValues)
+
+  return {
+    minX,
+    minY,
+    width: Math.max(1, maxX - minX),
+    height: Math.max(1, maxY - minY),
+  }
+}
+
 const getSelectedNodes = () => {
   const mainLayer = getMainLayer()
 
@@ -55,8 +126,34 @@ const setTransformerNodes = () => {
   const transformer = getTransformer()
   if (!transformer) return
 
-  transformer.nodes(getSelectedNodes())
+  transformer.nodes(selectedNodes.value)
+  transformer.forceUpdate()
+  transformer.getLayer()?.batchDraw()
 }
+
+const selectedNodeGeometrySignature = computed(() => {
+  return selectedNodeIds
+    .map((id) => {
+      const node = nodeList.find((item) => item.id === id)
+      if (!node) return `${id}:missing`
+
+      return JSON.stringify({
+        id,
+        x: node.x,
+        y: node.y,
+        width: node.width,
+        height: node.height,
+        radius: node.radius,
+        innerRadius: node.innerRadius,
+        outerRadius: node.outerRadius,
+        rotation: node.rotation,
+        scaleX: node.scaleX,
+        scaleY: node.scaleY,
+        points: node.points,
+      })
+    })
+    .join('|')
+})
 
 watch(
   () => selectedNodeIds,
@@ -69,37 +166,65 @@ watch(
   { deep: true },
 )
 
+watch(selectedNodeGeometrySignature, async () => {
+  await nextTick()
+  if (transformerRef.value) {
+    setTransformerNodes()
+  }
+})
+
 // transformer配置
 const transformerConfig = computed(() => ({
   anchorStroke: '#81C784',
   anchorSize: 8,
-  padding: 0,
+  padding: isSingleArrowSelected.value ? 12 : 0,
   anchorCornerRadius: 2,
   borderStroke: '#81C784',
   ignoreStroke: true, //不会缩放线的宽度
-  shouldOverdrawWholeArea: true, // 覆盖在图形上，以响应事件
-  enabledAnchors: [
-    'top-left',
-    'top-right',
-    'bottom-left',
-    'bottom-right',
-    'middle-left',
-    'middle-right',
-    'top-center',
-    'bottom-center',
-  ],
+  shouldOverdrawWholeArea: !isSinglePointLineSelected.value,
+  enabledAnchors: isSingleArrowSelected.value
+    ? ['middle-left', 'middle-right']
+    : [
+        'top-left',
+        'top-right',
+        'bottom-left',
+        'bottom-right',
+        'middle-left',
+        'middle-right',
+        'top-center',
+        'bottom-center',
+      ],
   rotateEnabled: true,
+  flipEnabled: false,
   boundBoxFunc: (oldBox, newBox) => {
-    // 限制变换后的边界框大小
-    if (newBox.width < 20 || newBox.height < 20) {
-      return oldBox // 如果新框太小，返回旧框
+    if (isSingleArrowSelected.value) {
+      const minWidth = getMinimumBoxSize(oldBox).width
+
+      if (Math.abs(newBox.width) < minWidth) {
+        return oldBox
+      }
+
+      return {
+        ...newBox,
+        y: oldBox.y,
+        height: oldBox.height,
+      }
     }
-    return newBox // 否则返回新框
+
+    const minSize = getMinimumBoxSize(oldBox)
+
+    // 对细线类节点保留更小的最小高度/宽度，避免无法缩放。
+    if (Math.abs(newBox.width) < minSize.width || Math.abs(newBox.height) < minSize.height) {
+      return oldBox
+    }
+
+    return newBox
   },
 }))
 
 const getTransformedNodeAttrs = (node) => {
   const attrs = node.getAttrs()
+  const component = attrs.component
   const scaleX = Number.isFinite(node.scaleX()) ? node.scaleX() : 1
   const scaleY = Number.isFinite(node.scaleY()) ? node.scaleY() : 1
   const nextAttrs = {
@@ -109,6 +234,49 @@ const getTransformedNodeAttrs = (node) => {
     rotation: node.rotation(),
     scaleX: 1,
     scaleY: 1,
+  }
+
+  if (pointLineComponents.has(component)) {
+    const rawPoints = toPointPairs(attrs.points)
+
+    if (rawPoints.length >= 2) {
+      const scaledPoints = rawPoints.map((point) => ({
+        x: point.x * scaleX,
+        y: point.y * scaleY,
+      }))
+      const bounds = getPointBounds(scaledPoints)
+      const normalizedPoints = scaledPoints.map((point) => ({
+        x: point.x - bounds.minX,
+        y: point.y - bounds.minY,
+      }))
+
+      nextAttrs.x = node.x() + bounds.minX
+      nextAttrs.y = node.y() + bounds.minY
+      nextAttrs.width = bounds.width
+      nextAttrs.height = bounds.height
+      nextAttrs.points = flattenPoints(normalizedPoints)
+    }
+
+    node.scale({ x: 1, y: 1 })
+    return nextAttrs
+  }
+
+  if (arrowComponents.has(component)) {
+    const bounds = getLinearConnectorBounds(node)
+
+    if (bounds) {
+      nextAttrs.x = bounds.x
+      nextAttrs.width = Math.max(1, bounds.width)
+    } else if (Number.isFinite(attrs.width)) {
+      nextAttrs.width = Math.max(1, attrs.width * scaleX)
+    }
+
+    node.scale({ x: 1, y: 1 })
+    if (Number.isFinite(nextAttrs.width)) {
+      node.width(nextAttrs.width)
+    }
+
+    return nextAttrs
   }
 
   if (Number.isFinite(attrs.width)) {

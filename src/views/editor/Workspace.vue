@@ -418,10 +418,18 @@ const selectionBoxStyle = computed(() => {
 })
 
 // 节点点击处理
+const getEventNode = (event) => {
+  return event.currentTarget || event.target || null
+}
+
+const getEventNodeId = (event) => {
+  return getEventNode(event)?.id?.() || ''
+}
+
 const handleNodeClick = (event) => {
   event.cancelBubble = true // 阻止事件冒泡
 
-  const nodeId = event.target.id()
+  const nodeId = getEventNodeId(event)
 
   if (!nodeId) return
 
@@ -821,14 +829,15 @@ const handleDrop = (event) => {
 
 // 节点拖拽处理
 const handleNodeDragstart = (e) => {
-  const nodeId = e.target.id()
-  if (!nodeId) return
+  const eventNode = getEventNode(e)
+  const nodeId = getEventNodeId(e)
+  if (!nodeId || !eventNode) return
 
   if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
     stopMarqueeSelection()
     isNodeDragging.value = true
     setStageCursor('grabbing')
-    startMultiDrag(e.target)
+    startMultiDrag(eventNode)
     updateSelectionDragGuide()
     return
   }
@@ -841,22 +850,28 @@ const handleNodeDragstart = (e) => {
     selectionStore.select(nodeId)
   }
 
-  updateNodeDragGuide(e.target)
+  updateNodeDragGuide(eventNode)
 }
 
 const handleNodeDragmove = (e) => {
-  const nodeId = e.target.id()
+  const eventNode = getEventNode(e)
+  const nodeId = getEventNodeId(e)
+  if (!eventNode) return
+
   if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
-    updateMultiDrag(e.target)
+    updateMultiDrag(eventNode)
     updateSelectionDragGuide()
     return
   }
 
-  updateNodeDragGuide(e.target)
+  updateNodeDragGuide(eventNode)
 }
 
 const handleNodeDragend = (e) => {
-  const nodeId = e.target.id()
+  const eventNode = getEventNode(e)
+  const nodeId = getEventNodeId(e)
+  if (!eventNode) return
+
   if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
     isNodeDragging.value = false
     setStageCursor('')
@@ -871,9 +886,9 @@ const handleNodeDragend = (e) => {
 
   // 使用带历史记录的更新节点方法
   if (nodeId) {
-    let newX = e.target.x()
-    let newY = e.target.y()
-    const { width, height, offsetX, offsetY } = getNodeDragMetrics(e.target)
+    let newX = eventNode.x()
+    let newY = eventNode.y()
+    const { width, height, offsetX, offsetY } = getNodeDragMetrics(eventNode)
 
     const clamped = clampToCanvas(newX + offsetX, newY + offsetY, width, height)
     newX = clamped.x - offsetX
@@ -888,8 +903,8 @@ const handleNodeDragend = (e) => {
 
     // 无论是边界裁剪还是网格吸附，都先把最终位置写回当前 Konva 节点，
     // 避免等待 store 同步重渲染时出现一次“跳动”。
-    e.target.x(newX)
-    e.target.y(newY)
+    eventNode.x(newX)
+    eventNode.y(newY)
 
     updateNodeWithHistory(nodeId, {
       x: newX,

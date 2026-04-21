@@ -59,6 +59,7 @@ export const builtInConnectorElements = [
     name: '直线',
     component: 'arc-line',
     category: '连接线',
+    points: [0, 0, 220, 0],
     width: 220,
     height: 1,
     stroke: '#0f172a',

@@ -25,8 +25,14 @@ const DEFAULT_NODE_PROPS = {
 const DEFAULT_POSITION = { x: 100, y: 100 }
 const DUPLICATE_OFFSET = { x: 20, y: 20 }
 
+const DEFAULT_STYLE_CATEGORIES = new Set(['基础图形'])
+
 const mergeDefaultStyleProps = (element, themeSettings) => {
   const nextElement = { ...element }
+
+  if (!DEFAULT_STYLE_CATEGORIES.has(element.category)) {
+    return nextElement
+  }
 
   if (Object.prototype.hasOwnProperty.call(element, 'fill')) {
     nextElement.fill = themeSettings.defaultFill
