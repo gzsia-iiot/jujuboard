@@ -26,56 +26,31 @@ const DEFAULT_POSITION = { x: 100, y: 100 }
 const DUPLICATE_OFFSET = { x: 20, y: 20 }
 
 const DEFAULT_STYLE_CATEGORIES = new Set(['基础图形'])
+const DEFAULT_STROKE_COMPONENTS = new Set(['arc-line'])
 
 const mergeDefaultStyleProps = (element, themeSettings) => {
   const nextElement = { ...element }
+  const useDefaultShapeStyles = DEFAULT_STYLE_CATEGORIES.has(element.category)
+  const useDefaultStroke = useDefaultShapeStyles || DEFAULT_STROKE_COMPONENTS.has(element.component)
 
-  if (!DEFAULT_STYLE_CATEGORIES.has(element.category)) {
+  if (!useDefaultShapeStyles && !useDefaultStroke) {
     return nextElement
   }
 
-  if (Object.prototype.hasOwnProperty.call(element, 'fill')) {
+  if (useDefaultShapeStyles && Object.prototype.hasOwnProperty.call(element, 'fill')) {
     nextElement.fill = themeSettings.defaultFill
   }
 
-  if (Object.prototype.hasOwnProperty.call(element, 'stroke')) {
+  if (useDefaultStroke && Object.prototype.hasOwnProperty.call(element, 'stroke')) {
     nextElement.stroke = themeSettings.defaultStroke
   }
 
-  if (Object.prototype.hasOwnProperty.call(element, 'strokeWidth')) {
+  if (useDefaultShapeStyles && Object.prototype.hasOwnProperty.call(element, 'strokeWidth')) {
     nextElement.strokeWidth = themeSettings.defaultStrokeWidth
   }
 
   return nextElement
 }
-
-const EXAMPLE_NODES = [
-  {
-    id: 'node1',
-    component: 'konva-rect',
-    name: 'Rectangle',
-    x: 50,
-    y: 50,
-    width: 100,
-    height: 100,
-    fill: '#00f',
-    stroke: '#000',
-    strokeWidth: 2,
-    ...DEFAULT_NODE_PROPS,
-  },
-  {
-    id: 'node2',
-    component: 'konva-circle',
-    name: 'Circle',
-    x: 850,
-    y: 950,
-    radius: 70,
-    fill: '#00f',
-    stroke: '#000',
-    strokeWidth: 2,
-    ...DEFAULT_NODE_PROPS,
-  },
-]
 
 // 工具函数
 const createNodeData = (element, position = DEFAULT_POSITION, themeSettings) => ({
@@ -97,7 +72,7 @@ const calculateNewLayerIndex = (currentIndex, direction, maxIndex) => {
 }
 
 export const useEditorNodesStore = defineStore('editor-nodes', () => {
-  const nodes = ref([...EXAMPLE_NODES])
+  const nodes = ref([])
 
   const historyStore = useEditorHistoryStore()
   const settingsStore = useEditorSettingsStore()

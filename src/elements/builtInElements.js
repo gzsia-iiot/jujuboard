@@ -51,27 +51,24 @@ export const builtInShapeElements = [
     previewType: 'star',
     url: '/icons/star.svg',
   },
-]
-
-export const builtInConnectorElements = [
   {
     id: 'connector-line',
     name: '直线',
     component: 'arc-line',
-    category: '连接线',
+    category: '基础图形',
     points: [0, 0, 220, 0],
     width: 220,
     height: 1,
     stroke: '#0f172a',
     strokeWidth: 4,
     lineCap: 'round',
-    previewType: 'line',
+    url: '/icons/line.svg',
   },
   {
     id: 'connector-arrow',
     name: '箭头',
     component: 'arc-arrow',
-    category: '连接线',
+    category: '基础图形',
     width: 240,
     height: 1,
     stroke: '#0f766e',
@@ -80,51 +77,20 @@ export const builtInConnectorElements = [
     pointerLength: 18,
     pointerWidth: 18,
     lineCap: 'round',
-    previewType: 'arrow',
+    url: '/icons/arrow-right.svg',
   },
+]
+
+export const builtInControllerElements = [
   {
-    id: 'connector-polyline',
-    name: '折线',
-    component: 'arc-polyline',
-    category: '连接线',
+    id: 'controller-tags',
+    name: '变量',
+    component: 'arc-tags',
+    category: '动态组件',
     width: 220,
     height: 100,
-    firstBendX: 72,
-    secondBendX: 146,
-    bendY: 100,
-    stroke: '#7c3aed',
-    strokeWidth: 4,
-    lineCap: 'round',
-    lineJoin: 'round',
-    previewType: 'polyline',
+    url: '/icons/tags.svg',
   },
 ]
 
-export const builtInSvgElements = [
-  {
-    id: 'svg-arrow-1',
-    name: 'SVG 箭头',
-    component: 'arc-svg',
-    category: 'SVG 元件',
-    type: 'svg',
-    url: '/elements/graphical/arrow1.svg',
-    width: 96,
-    height: 96,
-  },
-  {
-    id: 'svg-valve',
-    name: 'SVG 阀门',
-    component: 'arc-svg',
-    category: 'SVG 元件',
-    type: 'svg',
-    url: '/elements/device/valve.svg',
-    width: 120,
-    height: 120,
-  },
-]
-
-export const builtInEditorElements = [
-  ...builtInShapeElements,
-  ...builtInConnectorElements,
-  ...builtInSvgElements,
-]
+export const builtInEditorElements = [...builtInShapeElements, ...builtInControllerElements]
