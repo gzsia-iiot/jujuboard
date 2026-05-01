@@ -10,6 +10,7 @@ import ArcSvg from '@/elements/ArcSvg.vue'
 import ArcLine from '@/elements/ArcLine.vue'
 import ArcArrow from '@/elements/ArcArrow.vue'
 import ArcPolyline from '@/elements/ArcPolyline.vue'
+import ArcTags from '@/elements/ArcTags.vue'
 
 export const setupGlobalComponents = (app) => {
   app.use(ArcoVue, {
@@ -24,4 +25,5 @@ export const setupGlobalComponents = (app) => {
   app.component('ArcLine', ArcLine)
   app.component('ArcArrow', ArcArrow)
   app.component('ArcPolyline', ArcPolyline)
+  app.component('ArcTags', ArcTags)
 }

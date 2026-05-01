@@ -7,6 +7,24 @@ export const EDITOR_TYPES = {
   SELECT: 'select',
 }
 
+const horizontalAlignOptions = [
+  { label: '左对齐', value: 'left' },
+  { label: '居中', value: 'center' },
+  { label: '右对齐', value: 'right' },
+]
+
+const variableSourceOptions = [
+  { label: '全局变量', value: 'global' },
+  { label: '本地 HTTP', value: 'http' },
+]
+
+const httpMethodOptions = [
+  { label: 'GET', value: 'GET' },
+  { label: 'POST', value: 'POST' },
+  { label: 'PUT', value: 'PUT' },
+  { label: 'PATCH', value: 'PATCH' },
+]
+
 // 画布属性配置
 export const getCanvasConfig = () => [
   {
@@ -163,10 +181,82 @@ const textProps = [
   },
 ]
 
-export const getNodeConfig = (node) => {
+const variableDisplayProps = [
+  {
+    title: '尺寸',
+    items: [
+      { label: '宽度', key: 'width', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '高度', key: 'height', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '内边距', key: 'padding', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '圆角', key: 'cornerRadius', type: EDITOR_TYPES.NUMBER, min: 0 },
+    ],
+  },
+  {
+    title: '显示样式',
+    items: [
+      { label: '显示模板', key: 'text', type: EDITOR_TYPES.TEXT },
+      { label: '字体大小', key: 'fontSize', type: EDITOR_TYPES.NUMBER, min: 8 },
+      { label: '文字颜色', key: 'fill', type: EDITOR_TYPES.COLOR },
+      { label: '背景颜色', key: 'backgroundFill', type: EDITOR_TYPES.COLOR },
+      { label: '边框颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '边框宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 0 },
+      {
+        label: '水平对齐',
+        key: 'align',
+        type: EDITOR_TYPES.SELECT,
+        options: horizontalAlignOptions,
+      },
+    ],
+  },
+  {
+    title: '变量绑定',
+    items: [
+      {
+        label: '绑定方式',
+        key: 'dataBinding.sourceMode',
+        type: EDITOR_TYPES.SELECT,
+        options: variableSourceOptions,
+      },
+      { label: '全局变量', key: 'dataBinding.variableKey', type: EDITOR_TYPES.SELECT },
+      { label: '空值占位', key: 'dataBinding.fallbackValue', type: EDITOR_TYPES.TEXT },
+    ],
+  },
+]
+
+const variableHttpOverrideProps = [
+  {
+    title: 'HTTP 覆盖',
+    items: [
+      { label: '变量标识', key: 'dataBinding.variableKey', type: EDITOR_TYPES.TEXT },
+      { label: '请求地址', key: 'dataBinding.httpOverride.httpUrl', type: EDITOR_TYPES.TEXT },
+      {
+        label: '请求方法',
+        key: 'dataBinding.httpOverride.httpMethod',
+        type: EDITOR_TYPES.SELECT,
+        options: httpMethodOptions,
+      },
+      {
+        label: '请求头 JSON',
+        key: 'dataBinding.httpOverride.httpHeaders',
+        type: EDITOR_TYPES.TEXT,
+      },
+      { label: '请求体', key: 'dataBinding.httpOverride.httpBody', type: EDITOR_TYPES.TEXT },
+      { label: '取值路径', key: 'dataBinding.httpOverride.httpValuePath', type: EDITOR_TYPES.TEXT },
+      {
+        label: '轮询间隔(ms)',
+        key: 'dataBinding.httpOverride.httpInterval',
+        type: EDITOR_TYPES.NUMBER,
+        min: 500,
+      },
+    ],
+  },
+]
+
+export const getNodeConfig = (node, options = {}) => {
   if (!node) return []
 
   let config = [...commonProps]
+  const variableOptions = Array.isArray(options.variableOptions) ? options.variableOptions : []
 
   // 根据组件类型添加特定属性
   if (['konva-rect', 'arc-image', 'arc-svg'].includes(node.component)) {
@@ -189,6 +279,23 @@ export const getNodeConfig = (node) => {
     config = [...config, ...connectorSizeProps, ...connectorStyleProps, ...polylineProps]
   } else if (node.component === 'konva-text') {
     config = [...config, ...textProps]
+  } else if (node.component === 'arc-tags') {
+    config = [...config, ...variableDisplayProps]
+
+    const variableBindingGroup = config.find((group) => group.title === '变量绑定')
+    const variableSelectItem = variableBindingGroup?.items.find(
+      (item) => item.key === 'dataBinding.variableKey',
+    )
+
+    if (variableSelectItem) {
+      variableSelectItem.options = variableOptions.length
+        ? variableOptions
+        : [{ label: '暂无全局变量', value: '' }]
+    }
+
+    if (node.dataBinding?.sourceMode === 'http') {
+      config = [...config, ...variableHttpOverrideProps]
+    }
   }
 
   return config

@@ -42,6 +42,17 @@
 
     <!-- 右侧：其他工具 -->
     <div class="flex items-center gap-2">
+      <ar-tooltip content="变量中心">
+        <ar-button
+          shape="circle"
+          size="small"
+          :type="variableCenterVisible ? 'primary' : 'secondary'"
+          @click="handleToggleVariableCenter"
+        >
+          <icon-tags />
+        </ar-button>
+      </ar-tooltip>
+
       <ar-tooltip content="画布设置">
         <ar-button
           shape="circle"
@@ -71,6 +82,7 @@ import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import { IconDown, IconUndo, IconRedo } from '@arco-design/web-vue/es/icon'
 
 const canvasSettingVisible = defineModel('canvasSettingVisible', { default: false })
+const variableCenterVisible = defineModel('variableCenterVisible', { default: false })
 
 // 新增 props 用于获取 stage 实例和画布控制方法
 const props = defineProps({
@@ -213,6 +225,10 @@ const handleToggleFullscreen = () => {
 
 const handleToggleSettings = () => {
   canvasSettingVisible.value = !canvasSettingVisible.value
+}
+
+const handleToggleVariableCenter = () => {
+  variableCenterVisible.value = !variableCenterVisible.value
 }
 
 onMounted(() => {})

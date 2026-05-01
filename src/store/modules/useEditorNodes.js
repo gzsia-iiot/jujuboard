@@ -26,7 +26,7 @@ const DEFAULT_POSITION = { x: 100, y: 100 }
 const DUPLICATE_OFFSET = { x: 20, y: 20 }
 
 const DEFAULT_STYLE_CATEGORIES = new Set(['基础图形'])
-const DEFAULT_STROKE_COMPONENTS = new Set(['arc-line'])
+const DEFAULT_STROKE_COMPONENTS = new Set(['arc-line', 'arc-tags'])
 
 const mergeDefaultStyleProps = (element, themeSettings) => {
   const nextElement = { ...element }
@@ -45,7 +45,7 @@ const mergeDefaultStyleProps = (element, themeSettings) => {
     nextElement.stroke = themeSettings.defaultStroke
   }
 
-  if (useDefaultShapeStyles && Object.prototype.hasOwnProperty.call(element, 'strokeWidth')) {
+  if (useDefaultStroke && Object.prototype.hasOwnProperty.call(element, 'strokeWidth')) {
     nextElement.strokeWidth = themeSettings.defaultStrokeWidth
   }
 

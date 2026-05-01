@@ -5,6 +5,7 @@
         <HeaderLeft></HeaderLeft>
         <ToolBar
           v-model:canvasSettingVisible="canvasSettingVisible"
+          v-model:variableCenterVisible="variableCenterVisible"
           :getStage="getStage"
           :getMainLayer="getMainLayer"
           :canvasControls="canvasControls"
@@ -145,6 +146,7 @@
         </div>
       </ar-layout-sider>
     </ar-layout>
+    <VariableCenterModal v-model:visible="variableCenterVisible" />
   </ar-layout>
 </template>
 
@@ -162,6 +164,7 @@ import { useCanvas } from './composables/useCanvas.js'
 import Transformer from './components/Transformer.vue'
 import ToolBar from './components/header-panel/ToolBar.vue'
 import RulerOverlay from './components/RulerOverlay.vue'
+import VariableCenterModal from './components/header-panel/VariableCenterModal.vue'
 
 const nodeStore = useEditorNodesStore()
 const { nodeList, addNodeWithHistory, updateNodeWithHistory } = nodeStore
@@ -213,6 +216,11 @@ const viewportState = ref({
 const canvasSettingVisible = computed({
   get: () => sidebarSettings.canvasSettingVisible,
   set: (value) => settingsStore.toggleCanvasSettings(),
+})
+
+const variableCenterVisible = computed({
+  get: () => sidebarSettings.variableCenterVisible,
+  set: () => settingsStore.toggleVariableCenter(),
 })
 
 // Template refs

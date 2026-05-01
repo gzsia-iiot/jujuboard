@@ -1,5 +1,24 @@
 import { ref, computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
+import { getUUID } from '@/utils'
+
+const createDefaultVariableDefinition = () => ({
+  id: getUUID(),
+  key: 'demo.variable',
+  name: '示例变量',
+  sourceType: 'mqtt',
+  fallbackValue: '--',
+  mqttBrokerUrl: '',
+  mqttTopic: '',
+  mqttUsername: '',
+  mqttPassword: '',
+  httpUrl: '',
+  httpMethod: 'GET',
+  httpHeaders: '',
+  httpBody: '',
+  httpValuePath: 'value',
+  httpInterval: 5000,
+})
 
 export const useEditorSettingsStore = defineStore(
   'editor-settings',
@@ -44,6 +63,11 @@ export const useEditorSettingsStore = defineStore(
       leftWidth: 280,
       rightWidth: 280,
       canvasSettingVisible: false,
+      variableCenterVisible: false,
+    })
+
+    const variableCenter = reactive({
+      variables: [createDefaultVariableDefinition()],
     })
 
     // 编辑器主题设置
@@ -149,6 +173,22 @@ export const useEditorSettingsStore = defineStore(
       sidebarSettings.canvasSettingVisible = !sidebarSettings.canvasSettingVisible
     }
 
+    const toggleVariableCenter = () => {
+      sidebarSettings.variableCenterVisible = !sidebarSettings.variableCenterVisible
+    }
+
+    const addVariableDefinition = () => {
+      const variable = createDefaultVariableDefinition()
+      variableCenter.variables.push(variable)
+      return variable
+    }
+
+    const removeVariableDefinition = (id) => {
+      const index = variableCenter.variables.findIndex((item) => item.id === id)
+      if (index < 0) return null
+      return variableCenter.variables.splice(index, 1)[0] ?? null
+    }
+
     const setTheme = (theme) => {
       themeSettings.theme = theme
     }
@@ -170,6 +210,13 @@ export const useEditorSettingsStore = defineStore(
       sidebarSettings.leftVisible = true
       sidebarSettings.rightVisible = true
       sidebarSettings.canvasSettingVisible = false
+      sidebarSettings.variableCenterVisible = false
+
+      variableCenter.variables.splice(
+        0,
+        variableCenter.variables.length,
+        createDefaultVariableDefinition(),
+      )
 
       setTheme('light')
     }
@@ -188,6 +235,7 @@ export const useEditorSettingsStore = defineStore(
       canvasState,
       toolbarSettings,
       sidebarSettings,
+      variableCenter,
       themeSettings,
       keyboardSettings,
       performanceSettings,
@@ -207,6 +255,9 @@ export const useEditorSettingsStore = defineStore(
       toggleSnapToGrid,
       toggleCanvasInfo,
       toggleCanvasSettings,
+      toggleVariableCenter,
+      addVariableDefinition,
+      removeVariableDefinition,
       setTheme,
       resetSettings,
     }
