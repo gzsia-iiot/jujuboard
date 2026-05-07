@@ -51,7 +51,7 @@ const elementsStore = useEditorElementsStore()
 const { elementsCategoryFilterMap: categoryElements, searchQuery } = storeToRefs(elementsStore)
 const { searchElements } = elementsStore
 
-const activeCategoryKeys = ref(['基础图形', '连接线', 'SVG 元件'])
+const activeCategoryKeys = ref(['基础图形', '连接线', 'SVG 元件', '数据组件'])
 
 const getPreviewClass = (element) => {
   return element.previewType ? `shape-preview-${element.previewType}` : 'shape-preview-default'
@@ -184,5 +184,45 @@ const handleDragEnd = (event) => {
 
 .shape-preview-default {
   border-radius: 10px;
+}
+
+.shape-preview-iframe,
+.shape-preview-modal-iframe {
+  width: 38px;
+  height: 30px;
+  border: 1px solid rgba(100, 116, 139, 0.45);
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+}
+
+.shape-preview-iframe::before,
+.shape-preview-modal-iframe::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 8px;
+  background: rgba(15, 23, 42, 0.9);
+}
+
+.shape-preview-iframe::after,
+.shape-preview-modal-iframe::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 12px;
+  bottom: 6px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(59, 130, 246, 0.12));
+}
+
+.shape-preview-modal-iframe::after {
+  left: 10px;
+  right: 10px;
+  top: 15px;
+  bottom: 9px;
+  box-shadow: 0 0 0 999px rgba(15, 23, 42, 0.16);
 }
 </style>

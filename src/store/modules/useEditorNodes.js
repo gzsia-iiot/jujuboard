@@ -26,7 +26,12 @@ const DEFAULT_POSITION = { x: 100, y: 100 }
 const DUPLICATE_OFFSET = { x: 20, y: 20 }
 
 const DEFAULT_STYLE_CATEGORIES = new Set(['基础图形'])
-const DEFAULT_STROKE_COMPONENTS = new Set(['arc-line', 'arc-tags'])
+const DEFAULT_STROKE_COMPONENTS = new Set([
+  'arc-line',
+  'arc-tags',
+  'arc-iframe',
+  'arc-modal-iframe',
+])
 
 const mergeDefaultStyleProps = (element, themeSettings) => {
   const nextElement = { ...element }

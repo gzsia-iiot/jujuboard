@@ -1,6 +1,14 @@
 import { ref, computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
 import { getUUID } from '@/utils'
+import {
+  createDefaultDocumentMeta,
+  normalizeBoardDocument,
+  normalizeCanvasState,
+  normalizeDocumentMeta,
+  normalizeThemeSettings,
+  normalizeVariableCenter,
+} from '@/utils/boardDocuments'
 
 const createDefaultVariableDefinition = () => ({
   id: getUUID(),
@@ -33,6 +41,8 @@ export const useEditorSettingsStore = defineStore(
 
     // 缩放状态
     const scale = ref(1)
+
+    const documentMeta = reactive(createDefaultDocumentMeta())
 
     // 画布状态
     const canvasState = reactive({
@@ -183,10 +193,49 @@ export const useEditorSettingsStore = defineStore(
       return variable
     }
 
+    const replaceVariableDefinitions = (variables) => {
+      const normalizedVariableCenter = normalizeVariableCenter({ variables })
+      variableCenter.variables.splice(
+        0,
+        variableCenter.variables.length,
+        ...normalizedVariableCenter.variables,
+      )
+      return variableCenter.variables
+    }
+
     const removeVariableDefinition = (id) => {
       const index = variableCenter.variables.findIndex((item) => item.id === id)
       if (index < 0) return null
       return variableCenter.variables.splice(index, 1)[0] ?? null
+    }
+
+    const setDocumentMeta = (meta) => {
+      Object.assign(documentMeta, normalizeDocumentMeta({ ...documentMeta, ...meta }))
+      return documentMeta
+    }
+
+    const applyBoardDocumentSettings = (rawDocument) => {
+      const document = normalizeBoardDocument(rawDocument)
+      const nextCanvasState = normalizeCanvasState(document.settings.canvasState)
+      const nextThemeSettings = normalizeThemeSettings(document.settings.themeSettings)
+
+      Object.assign(documentMeta, normalizeDocumentMeta(document.meta))
+
+      canvasState.width = nextCanvasState.width
+      canvasState.height = nextCanvasState.height
+      canvasState.showGrid = nextCanvasState.showGrid
+      canvasState.showRulers = nextCanvasState.showRulers
+      canvasState.snapToGrid = nextCanvasState.snapToGrid
+      canvasState.showCanvasInfo = nextCanvasState.showCanvasInfo
+
+      themeSettings.canvasBackground = nextThemeSettings.canvasBackground
+      themeSettings.defaultFill = nextThemeSettings.defaultFill
+      themeSettings.defaultStroke = nextThemeSettings.defaultStroke
+      themeSettings.defaultStrokeWidth = nextThemeSettings.defaultStrokeWidth
+
+      replaceVariableDefinitions(document.variableCenter.variables)
+
+      return document
     }
 
     const setTheme = (theme) => {
@@ -212,6 +261,8 @@ export const useEditorSettingsStore = defineStore(
       sidebarSettings.canvasSettingVisible = false
       sidebarSettings.variableCenterVisible = false
 
+      Object.assign(documentMeta, createDefaultDocumentMeta())
+
       variableCenter.variables.splice(
         0,
         variableCenter.variables.length,
@@ -232,6 +283,7 @@ export const useEditorSettingsStore = defineStore(
 
       // 状态
       scale,
+      documentMeta,
       canvasState,
       toolbarSettings,
       sidebarSettings,
@@ -257,7 +309,10 @@ export const useEditorSettingsStore = defineStore(
       toggleCanvasSettings,
       toggleVariableCenter,
       addVariableDefinition,
+      replaceVariableDefinitions,
       removeVariableDefinition,
+      setDocumentMeta,
+      applyBoardDocumentSettings,
       setTheme,
       resetSettings,
     }

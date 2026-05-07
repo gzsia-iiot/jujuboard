@@ -11,6 +11,8 @@ import ArcLine from '@/elements/ArcLine.vue'
 import ArcArrow from '@/elements/ArcArrow.vue'
 import ArcPolyline from '@/elements/ArcPolyline.vue'
 import ArcTags from '@/elements/ArcTags.vue'
+import ArcIframe from '@/elements/ArcIframe.vue'
+import ArcModalIframe from '@/elements/ArcModalIframe.vue'
 
 export const setupGlobalComponents = (app) => {
   app.use(ArcoVue, {
@@ -26,4 +28,6 @@ export const setupGlobalComponents = (app) => {
   app.component('ArcArrow', ArcArrow)
   app.component('ArcPolyline', ArcPolyline)
   app.component('ArcTags', ArcTags)
+  app.component('ArcIframe', ArcIframe)
+  app.component('ArcModalIframe', ArcModalIframe)
 }

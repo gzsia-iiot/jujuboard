@@ -25,8 +25,20 @@ const httpMethodOptions = [
   { label: 'PATCH', value: 'PATCH' },
 ]
 
+const iframeSourceOptions = [
+  { label: '组态画面', value: 'screen' },
+  { label: '外部 URL', value: 'url' },
+]
+
 // 画布属性配置
 export const getCanvasConfig = () => [
+  {
+    title: '画面信息',
+    items: [
+      { label: '画面标题', key: 'documentMeta.title', type: EDITOR_TYPES.TEXT },
+      { label: '画面标识', key: 'documentMeta.screenId', type: EDITOR_TYPES.TEXT },
+    ],
+  },
   {
     title: '画布尺寸',
     items: [
@@ -252,6 +264,71 @@ const variableHttpOverrideProps = [
   },
 ]
 
+const iframeSourceProps = [
+  {
+    title: '目标来源',
+    items: [
+      {
+        label: '来源类型',
+        key: 'sourceKind',
+        type: EDITOR_TYPES.SELECT,
+        options: iframeSourceOptions,
+      },
+      { label: '显示标题', key: 'title', type: EDITOR_TYPES.TEXT },
+    ],
+  },
+]
+
+const iframeScreenTargetProps = [
+  {
+    title: '组态画面',
+    items: [{ label: '画面标识', key: 'screenId', type: EDITOR_TYPES.TEXT }],
+  },
+]
+
+const iframeUrlTargetProps = [
+  {
+    title: '外部地址',
+    items: [{ label: '目标地址', key: 'url', type: EDITOR_TYPES.TEXT }],
+  },
+]
+
+const iframeBoxProps = [
+  {
+    title: '容器尺寸',
+    items: [
+      { label: '宽度', key: 'width', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '高度', key: 'height', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '圆角', key: 'borderRadius', type: EDITOR_TYPES.NUMBER, min: 0 },
+    ],
+  },
+]
+
+const iframeAppearanceProps = [
+  {
+    title: '容器样式',
+    items: [
+      { label: '背景颜色', key: 'backgroundFill', type: EDITOR_TYPES.COLOR },
+      { label: '边框颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '边框宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 0 },
+    ],
+  },
+]
+
+const modalIframeProps = [
+  {
+    title: '弹窗设置',
+    items: [
+      { label: '弹窗标题', key: 'modalTitle', type: EDITOR_TYPES.TEXT },
+      { label: '弹窗宽度', key: 'modalWidth', type: EDITOR_TYPES.NUMBER, min: 320 },
+      { label: '弹窗高度', key: 'modalHeight', type: EDITOR_TYPES.NUMBER, min: 200 },
+      { label: '默认打开', key: 'defaultOpen', type: EDITOR_TYPES.SWITCH },
+      { label: '显示关闭', key: 'modalClosable', type: EDITOR_TYPES.SWITCH },
+      { label: '遮罩关闭', key: 'maskClosable', type: EDITOR_TYPES.SWITCH },
+    ],
+  },
+]
+
 export const getNodeConfig = (node, options = {}) => {
   if (!node) return []
 
@@ -295,6 +372,20 @@ export const getNodeConfig = (node, options = {}) => {
 
     if (node.dataBinding?.sourceMode === 'http') {
       config = [...config, ...variableHttpOverrideProps]
+    }
+  } else if (node.component === 'arc-iframe' || node.component === 'arc-modal-iframe') {
+    config = [...config, ...iframeSourceProps]
+
+    if (node.sourceKind === 'url') {
+      config = [...config, ...iframeUrlTargetProps]
+    } else {
+      config = [...config, ...iframeScreenTargetProps]
+    }
+
+    config = [...config, ...iframeBoxProps, ...iframeAppearanceProps]
+
+    if (node.component === 'arc-modal-iframe') {
+      config = [...config, ...modalIframeProps]
     }
   }
 

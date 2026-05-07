@@ -30,18 +30,36 @@ import { ref } from 'vue'
 import { IconDown, IconUp, IconDownload, IconImport } from '@arco-design/web-vue/es/icon'
 import ImportFileJSON from './ImportFileJSON.vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
+import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
+import {
+  createBoardDocument,
+  normalizeBoardDocument,
+  saveBoardDocumentToRegistry,
+} from '@/utils/boardDocuments'
 
 const editorStore = useEditorNodesStore()
+const settingsStore = useEditorSettingsStore()
+
+const createCurrentBoardDocument = () => {
+  return createBoardDocument({
+    meta: settingsStore.documentMeta,
+    nodes: editorStore.nodeList,
+    canvasState: settingsStore.canvasState,
+    themeSettings: settingsStore.themeSettings,
+    variableCenter: settingsStore.variableCenter,
+  })
+}
 
 const handleSelect = (value) => {
   if (value === 'export-json') {
-    const json = JSON.stringify(editorStore.nodeList, null, 2)
+    const document = createCurrentBoardDocument()
+    const json = JSON.stringify(document, null, 2)
     const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
 
     const a = document.createElement('a')
     a.href = url
-    a.download = 'nodes.json'
+    a.download = `${document.meta.screenId || 'board'}.json`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -53,11 +71,10 @@ const handleSelect = (value) => {
 
 const jsonUploadVisible = ref(false)
 const handleImportJSON = (json) => {
-  if (json && Array.isArray(json)) {
-    editorStore.importNodes(json)
-  } else {
-    console.error('导入的 JSON 数据格式不正确')
-  }
+  const document = normalizeBoardDocument(json)
+  settingsStore.applyBoardDocumentSettings(document)
+  editorStore.importNodes(document.nodes)
+  saveBoardDocumentToRegistry(document)
 }
 </script>
 

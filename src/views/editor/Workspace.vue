@@ -165,9 +165,11 @@ import Transformer from './components/Transformer.vue'
 import ToolBar from './components/header-panel/ToolBar.vue'
 import RulerOverlay from './components/RulerOverlay.vue'
 import VariableCenterModal from './components/header-panel/VariableCenterModal.vue'
+import { createBoardDocument, saveBoardDocumentToRegistry } from '@/utils/boardDocuments'
 
 const nodeStore = useEditorNodesStore()
-const { nodeList, addNodeWithHistory, updateNodeWithHistory } = nodeStore
+const { addNodeWithHistory, updateNodeWithHistory } = nodeStore
+const { nodeList } = storeToRefs(nodeStore)
 
 // 使用选区 store
 const selectionStore = useEditorSelectionStore()
@@ -175,7 +177,7 @@ const { selectedIds } = storeToRefs(selectionStore)
 
 // 使用编辑器设置 store
 const settingsStore = useEditorSettingsStore()
-const { sidebarSettings } = storeToRefs(settingsStore)
+const { sidebarSettings, documentMeta } = storeToRefs(settingsStore)
 
 const isReady = ref(false)
 const isDragOver = ref(false)
@@ -222,6 +224,39 @@ const variableCenterVisible = computed({
   get: () => sidebarSettings.variableCenterVisible,
   set: () => settingsStore.toggleVariableCenter(),
 })
+
+const currentRuntimeContext = computed(() => ({
+  mode: 'editor',
+  screenId: documentMeta.value.screenId,
+  visitedScreenIds: [documentMeta.value.screenId].filter(Boolean),
+}))
+
+const buildCurrentBoardDocument = () => {
+  return createBoardDocument({
+    meta: documentMeta.value,
+    nodes: nodeList.value,
+    canvasState: settingsStore.canvasState,
+    themeSettings: settingsStore.themeSettings,
+    variableCenter: settingsStore.variableCenter,
+  })
+}
+
+watch(
+  [
+    nodeList,
+    documentMeta,
+    () => settingsStore.canvasState,
+    () => settingsStore.themeSettings,
+    () => settingsStore.variableCenter,
+  ],
+  () => {
+    saveBoardDocumentToRegistry(buildCurrentBoardDocument())
+  },
+  {
+    deep: true,
+    immediate: true,
+  },
+)
 
 // Template refs
 const stageRef = useTemplateRef('stage')
@@ -524,7 +559,7 @@ const applyMarqueeSelection = () => {
   if (!mainLayer) return
 
   const selectionRect = getSelectionViewportRect()
-  const hitIds = nodeList
+  const hitIds = nodeList.value
     .filter((item) => {
       const node = mainLayer.findOne(`#${item.id}`)
       if (!node) return false
@@ -684,6 +719,7 @@ const getNodeRenderConfig = (node) => {
   return {
     ...node,
     draggable: isNodeDraggable.value,
+    runtimeContext: currentRuntimeContext.value,
   }
 }
 
