@@ -36,22 +36,64 @@ export class RemoveNodeCommand extends Command {
     this.nodeManager = nodeManager
     this.nodeId = nodeId
     this.nodeData = null
+    this.nodeIndex = -1
   }
 
   execute() {
     // 保存节点数据以便撤销
+    this.nodeIndex = this.nodeManager.getNodeIndex(this.nodeId)
     this.nodeData = this.nodeManager.getNode(this.nodeId)
     this.nodeManager.removeNode(this.nodeId)
   }
 
   undo() {
     if (this.nodeData) {
-      this.nodeManager.restoreNode(this.nodeData)
+      this.nodeManager.restoreNode(this.nodeData, this.nodeIndex)
     }
   }
 
   getDescription() {
     return `Remove ${this.nodeData?.name || 'node'}`
+  }
+}
+
+/**
+ * 批量删除节点命令
+ */
+export class RemoveNodesCommand extends Command {
+  constructor(nodeManager, nodeIds = []) {
+    super()
+    this.nodeManager = nodeManager
+    this.nodeIds = [...new Set(nodeIds.filter(Boolean))]
+    this.removedNodes = []
+  }
+
+  execute() {
+    this.removedNodes = this.nodeIds
+      .map((nodeId) => ({
+        id: nodeId,
+        index: this.nodeManager.getNodeIndex(nodeId),
+        nodeData: this.nodeManager.getNode(nodeId),
+      }))
+      .filter((item) => item.index > -1 && item.nodeData)
+      .sort((left, right) => right.index - left.index)
+
+    this.removedNodes.forEach(({ id }) => {
+      this.nodeManager.removeNode(id)
+    })
+  }
+
+  undo() {
+    this.removedNodes
+      .slice()
+      .sort((left, right) => left.index - right.index)
+      .forEach(({ nodeData, index }) => {
+        this.nodeManager.restoreNode(nodeData, index)
+      })
+  }
+
+  getDescription() {
+    return `Remove ${this.removedNodes.length || this.nodeIds.length} nodes`
   }
 }
 

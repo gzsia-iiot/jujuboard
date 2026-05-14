@@ -6,6 +6,7 @@ import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import {
   AddNodeCommand,
   RemoveNodeCommand,
+  RemoveNodesCommand,
   UpdateNodeCommand,
   DuplicateNodeCommand,
   ChangeNodeLayerCommand,
@@ -150,8 +151,11 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     return duplicatedNode
   }
 
-  const restoreNode = (nodeData) => {
-    nodes.value.push(nodeData)
+  const restoreNode = (nodeData, index = nodes.value.length) => {
+    const safeIndex = Number.isInteger(index)
+      ? Math.max(0, Math.min(index, nodes.value.length))
+      : nodes.value.length
+    nodes.value.splice(safeIndex, 0, nodeData)
     return nodeData
   }
 
@@ -198,6 +202,19 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     historyStore.executeCommand(command)
   }
 
+  const removeNodesWithHistory = (ids = []) => {
+    const validIds = [...new Set(ids.filter(Boolean))]
+    if (!validIds.length) return
+
+    if (validIds.length === 1) {
+      removeNodeWithHistory(validIds[0])
+      return
+    }
+
+    const command = new RemoveNodesCommand(commandManager, validIds)
+    historyStore.executeCommand(command)
+  }
+
   const updateNodeWithHistory = (id, newProps) => {
     const command = new UpdateNodeCommand(commandManager, id, newProps)
     historyStore.executeCommand(command)
@@ -239,6 +256,7 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     addNodeWithHistory,
     updateNodeWithHistory,
     removeNodeWithHistory,
+    removeNodesWithHistory,
     duplicateNodeWithHistory,
     changeNodeLayerWithHistory,
   }

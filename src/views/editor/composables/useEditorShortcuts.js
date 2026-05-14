@@ -11,6 +11,14 @@ export function useEditorShortcuts(actions = {}) {
   const historyStore = useEditorHistoryStore()
   const selectionStore = useEditorSelectionStore()
 
+  const removeSelectedNodes = () => {
+    if (selectionStore.isEmpty) return false
+
+    nodeManager?.removeNodesWithHistory(selectionStore.selectedIds)
+    selectionStore.clear()
+    return true
+  }
+
   const handleKeydown = (e) => {
     // 检查是否在输入框中
     if (
@@ -81,7 +89,9 @@ export function useEditorShortcuts(actions = {}) {
         case 'Delete':
         case 'Backspace':
           // Delete/Backspace: 删除选中元素
-          console.log('删除功能需要选中的节点信息')
+          if (removeSelectedNodes()) {
+            e.preventDefault()
+          }
           break
 
         case 'Escape':
