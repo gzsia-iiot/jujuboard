@@ -128,7 +128,7 @@ export const builtInControllerElements = [
     backgroundFill: '#ffffff',
     stroke: '#d1d5db',
     strokeWidth: 1,
-    borderRadius: 12,
+    borderRadius: 0,
     previewType: 'iframe',
   },
   {
@@ -145,7 +145,7 @@ export const builtInControllerElements = [
     backgroundFill: '#ffffff',
     stroke: '#d1d5db',
     strokeWidth: 1,
-    borderRadius: 12,
+    borderRadius: 0,
     modalTitle: '弹窗画面',
     modalWidth: 960,
     modalHeight: 640,

@@ -3,11 +3,6 @@
     <konva-rect :config="hitAreaConfig"></konva-rect>
     <KonvaDomOverlay :group-props="overlayGroupConfig" :div-props="overlayDivProps">
       <div :style="containerStyle">
-        <div :style="headerStyle">
-          <span :style="titleStyle">{{ headerText }}</span>
-          <span :style="tagStyle">MODAL</span>
-        </div>
-
         <div :style="bodyStyle">
           <iframe
             v-if="resolvedTarget.src"
@@ -85,7 +80,10 @@ const isPreviewMode = computed(() => runtimeContext.value.mode === 'preview')
 const isVisible = computed(() => props.config.properties?.visible ?? true)
 const width = computed(() => Math.max(1, Number(props.config.width) || DEFAULT_WIDTH))
 const height = computed(() => Math.max(1, Number(props.config.height) || DEFAULT_HEIGHT))
-const borderRadius = computed(() => Math.max(0, Number(props.config.borderRadius) || 12))
+const borderRadius = computed(() => {
+  const radius = Number(props.config.borderRadius)
+  return Math.max(0, Number.isFinite(radius) ? radius : 0)
+})
 const opacity = computed(() => {
   return Number.isFinite(props.config.opacity) ? props.config.opacity : 1
 })
@@ -185,7 +183,6 @@ const overlayDivProps = computed(() => ({
 }))
 
 const iframeTitle = computed(() => props.config.title || props.config.name || 'Modal Iframe')
-const headerText = computed(() => props.config.title || 'Modal Iframe')
 const modalTitle = computed(() => props.config.modalTitle || props.config.title || '弹窗画面')
 
 const placeholderText = computed(() => {
@@ -211,51 +208,18 @@ const overlayHintText = computed(() => {
 const containerStyle = computed(() => ({
   width: `${width.value}px`,
   height: `${height.value}px`,
-  display: isVisible.value ? 'flex' : 'none',
-  flexDirection: 'column',
+  display: isVisible.value ? 'block' : 'none',
   boxSizing: 'border-box',
   overflow: 'hidden',
   borderRadius: `${borderRadius.value}px`,
   background: props.config.backgroundFill || '#ffffff',
-  border: `${Math.max(0, Number(props.config.strokeWidth) || 0)}px solid ${props.config.stroke || '#d1d5db'}`,
   opacity: opacity.value,
-  boxShadow: '0 14px 34px rgba(15, 23, 42, 0.14)',
-}))
-
-const headerStyle = computed(() => ({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '8px',
-  minHeight: '36px',
-  padding: '0 12px',
-  background: 'rgba(30, 41, 59, 0.94)',
-  color: '#f8fafc',
-  fontSize: '12px',
-  letterSpacing: '0.04em',
-}))
-
-const titleStyle = computed(() => ({
-  flex: '1 1 auto',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-  fontWeight: '600',
-}))
-
-const tagStyle = computed(() => ({
-  flex: '0 0 auto',
-  padding: '2px 6px',
-  borderRadius: '999px',
-  background: 'rgba(248, 113, 113, 0.18)',
-  fontSize: '10px',
-  fontWeight: '700',
 }))
 
 const bodyStyle = computed(() => ({
   position: 'relative',
-  flex: '1 1 auto',
-  minHeight: '0',
+  width: '100%',
+  height: '100%',
   background: props.config.backgroundFill || '#ffffff',
 }))
 

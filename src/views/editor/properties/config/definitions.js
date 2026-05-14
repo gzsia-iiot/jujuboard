@@ -307,11 +307,7 @@ const iframeBoxProps = [
 const iframeAppearanceProps = [
   {
     title: '容器样式',
-    items: [
-      { label: '背景颜色', key: 'backgroundFill', type: EDITOR_TYPES.COLOR },
-      { label: '边框颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
-      { label: '边框宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 0 },
-    ],
+    items: [{ label: '背景颜色', key: 'backgroundFill', type: EDITOR_TYPES.COLOR }],
   },
 ]
 
