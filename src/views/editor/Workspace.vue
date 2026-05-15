@@ -39,7 +39,6 @@
           @touchend="handleTouchEnd"
           @touchcancel="handleTouchEnd"
           @mouseleave="handleCanvasMouseLeave"
-          @contextmenu="handleContextMenu"
         >
           <RulerOverlay
             :visible="canvasState.showRulers"
@@ -93,6 +92,7 @@
               @dragstart="handleStageDragStart"
               @dragend="handleStageDragEnd"
               @transform="handleStageTransform"
+              @contextmenu="handleStageContextMenu"
             >
               <konva-layer ref="mainLayer">
                 <component
@@ -136,6 +136,14 @@
           <div v-if="!isReady" class="canvas-loading">
             <ar-spin />
           </div>
+
+          <ContextMenu
+            v-model:visible="contextMenu.visible"
+            :x="contextMenu.x"
+            :y="contextMenu.y"
+            :selection-count="selectedIds.length"
+            @action="handleContextMenuAction"
+          />
         </div>
       </ar-layout-content>
       <ar-layout-sider :width="280">
@@ -165,10 +173,18 @@ import Transformer from './components/Transformer.vue'
 import ToolBar from './components/header-panel/ToolBar.vue'
 import RulerOverlay from './components/RulerOverlay.vue'
 import VariableCenterModal from './components/header-panel/VariableCenterModal.vue'
+import ContextMenu from './components/ContextMenu.vue'
 import { createBoardDocument, saveBoardDocumentToRegistry } from '@/utils/boardDocuments'
 
 const nodeStore = useEditorNodesStore()
-const { addNodeWithHistory, updateNodeWithHistory } = nodeStore
+const {
+  addNodeWithHistory,
+  updateNodeWithHistory,
+  removeNodesWithHistory,
+  duplicateNodeWithHistory,
+  changeNodeLayerWithHistory,
+  findNode,
+} = nodeStore
 const { nodeList } = storeToRefs(nodeStore)
 
 // 使用选区 store
@@ -213,6 +229,12 @@ const viewportState = ref({
   y: 0,
   scale: 1,
 })
+const contextMenu = ref({
+  visible: false,
+  x: 0,
+  y: 0,
+  targetNodeId: '',
+})
 
 // 使用 store 中的画布设置状态
 const canvasSettingVisible = computed({
@@ -230,6 +252,8 @@ const currentRuntimeContext = computed(() => ({
   screenId: documentMeta.value.screenId,
   visitedScreenIds: [documentMeta.value.screenId].filter(Boolean),
 }))
+const hasSelection = computed(() => selectedIds.value.length > 0)
+const hasSingleSelection = computed(() => selectedIds.value.length === 1)
 
 const buildCurrentBoardDocument = () => {
   return createBoardDocument({
@@ -320,7 +344,6 @@ const {
   handleTouchStart,
   handleTouchMove,
   handleTouchEnd,
-  handleContextMenu,
   handleWheel,
   handleDragOver,
   handleDragEnter,
@@ -698,6 +721,97 @@ const panToSelection = () => {
   return canvasControls.panToRect(bounds)
 }
 
+const closeContextMenu = () => {
+  contextMenu.value.visible = false
+}
+
+const resolveNodeIdFromKonvaTarget = (target) => {
+  const stage = getStage()
+  const mainLayer = getMainLayer()
+  let current = target
+
+  while (current && current !== stage && current !== mainLayer) {
+    const id = current.id?.()
+    if (id && findNode(id)) {
+      return id
+    }
+
+    current = current.getParent?.() ?? null
+  }
+
+  return ''
+}
+
+const applyDeleteSelection = () => {
+  if (!hasSelection.value) return false
+
+  removeNodesWithHistory(selectedIds.value)
+  selectionStore.clear()
+  return true
+}
+
+const applyDuplicateSelection = () => {
+  if (!hasSingleSelection.value) return false
+
+  const newNodeId = duplicateNodeWithHistory(selectedIds.value[0])
+  if (!newNodeId) return false
+
+  selectionStore.select(newNodeId)
+  return true
+}
+
+const applyLayerChange = (direction) => {
+  if (!hasSingleSelection.value) return false
+
+  changeNodeLayerWithHistory(selectedIds.value[0], direction)
+  return true
+}
+
+const handleContextMenuAction = (actionKey) => {
+  if (!actionKey) return
+
+  switch (actionKey) {
+    case 'pan-selection':
+      panToSelection()
+      break
+    case 'zoom-selection':
+      zoomToSelection()
+      break
+    case 'duplicate':
+      applyDuplicateSelection()
+      break
+    case 'layer-up':
+      applyLayerChange('up')
+      break
+    case 'layer-down':
+      applyLayerChange('down')
+      break
+    case 'layer-top':
+      applyLayerChange('top')
+      break
+    case 'layer-bottom':
+      applyLayerChange('bottom')
+      break
+    case 'clear-selection':
+      selectionStore.clear()
+      break
+    case 'delete':
+      applyDeleteSelection()
+      break
+    case 'zoom-fit':
+      canvasControls.zoomToFit()
+      break
+    case 'zoom-actual':
+      canvasControls.zoomToActualSize()
+      break
+    case 'center-canvas':
+      centerCanvas()
+      break
+  }
+
+  closeContextMenu()
+}
+
 // 使用快捷键处理
 useEditorShortcuts({
   zoomToSelection,
@@ -847,6 +961,39 @@ const handleCanvasMouseUp = (event) => {
 
 const handleCanvasMouseLeave = () => {
   clearPointerGuide()
+}
+
+const openContextMenu = (event, targetNodeId = '') => {
+  if (!event) return
+
+  if (targetNodeId && !selectionStore.isSelected(targetNodeId)) {
+    selectionStore.select(targetNodeId)
+  }
+
+  contextMenu.value = {
+    visible: true,
+    x: event.clientX,
+    y: event.clientY,
+    targetNodeId,
+  }
+}
+
+const handleStageContextMenu = (event) => {
+  event.evt.preventDefault()
+  event.evt.stopPropagation()
+  // const clickedOnEmpty = event.target === event.target.getStage()
+  // if (!clickedOnEmpty && editor.isSelectTool) {
+
+  //   console.log(event.evt.altKey)
+  //   const node = event.evt.altKey ? event.target : findTopGroup(event.target)
+  //   const nodeId = node?.id();
+  //   if (nodeId) {
+  //     editor.handleNodePress(nodeId);
+  //   }
+  // }
+
+  const targetNodeId = resolveNodeIdFromKonvaTarget(event.target)
+  openContextMenu(event?.evt, targetNodeId)
 }
 
 const handleDragEnterLocal = (event) => {
@@ -1054,6 +1201,7 @@ defineExpose({
 })
 
 let resizeObserver = null
+let detachStageContextMenu = null
 
 onMounted(() => {
   isReady.value = true
@@ -1070,6 +1218,7 @@ onMounted(() => {
   }
 
   nextTick(() => {
+    const stage = getStage()
     centerCanvas()
     syncViewportState()
   })

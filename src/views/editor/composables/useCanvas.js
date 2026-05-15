@@ -722,10 +722,6 @@ export function useCanvas(getStage, getMainLayer) {
     }
   }
 
-  const handleContextMenu = (event) => {
-    event.preventDefault() // 阻止默认右键菜单
-  }
-
   // ========== 平移操作 ==========
   const startPanning = (event, options = {}) => {
     const stage = getStage?.()
@@ -1150,7 +1146,6 @@ export function useCanvas(getStage, getMainLayer) {
     handleMouseDown,
     handleMouseMove,
     handleMouseUp,
-    handleContextMenu,
 
     // ========== 滚轮事件 ==========
     handleWheel,
