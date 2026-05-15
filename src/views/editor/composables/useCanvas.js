@@ -450,7 +450,7 @@ export function useCanvas(getStage, getMainLayer) {
   }
 
   const zoomToRect = (rect, options = {}) => {
-    const { padding = 80, maxScale = MAX_SCALE } = options
+    const { padding = 16, maxScale = MAX_SCALE } = options
 
     if (
       !rect ||
@@ -552,7 +552,7 @@ export function useCanvas(getStage, getMainLayer) {
           width: canvasWidth,
           height: canvasHeight,
         },
-        { padding: 80 },
+        { padding: 16 },
       )
     } catch (error) {
       console.error('缩放到适合时出错:', error)

@@ -94,6 +94,7 @@ const items = computed(() => {
   return [
     { key: 'zoom-fit', label: '适合窗口' },
     { key: 'zoom-actual', label: '实际大小' },
+    { key: 'canvas-top-left', label: '移动到左上角' },
     { key: 'center-canvas', label: '居中画布' },
   ]
 })

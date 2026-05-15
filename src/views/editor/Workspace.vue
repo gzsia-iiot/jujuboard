@@ -125,13 +125,6 @@
             {{ canvasInfoText }}
           </div>
 
-          <!-- 缩放提示 -->
-          <div
-            class="absolute bottom-4 right-4 bg-black bg-opacity-50 text-white text-xs px-2 py-1 rounded pointer-events-none zoom-hint"
-          >
-            按住 Ctrl/Cmd + 滚轮缩放
-          </div>
-
           <!-- Loading indicator -->
           <div v-if="!isReady" class="canvas-loading">
             <ar-spin />
@@ -803,6 +796,9 @@ const handleContextMenuAction = (actionKey) => {
       break
     case 'zoom-actual':
       canvasControls.zoomToActualSize()
+      break
+    case 'canvas-top-left':
+      canvasControls.panToPosition(0, 0)
       break
     case 'center-canvas':
       centerCanvas()
