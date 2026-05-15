@@ -13,6 +13,7 @@ export function useCanvas(getStage, getMainLayer) {
   // 从 store 中获取状态和常量
   const {
     canvasState,
+    viewportState: editorViewportState,
     CANVAS_WIDTH,
     CANVAS_HEIGHT,
     GRID_SIZE,
@@ -235,8 +236,8 @@ export function useCanvas(getStage, getMainLayer) {
   }
 
   const getContainerSize = () => ({
-    width: Math.max(1, canvasState.containerWidth || 1),
-    height: Math.max(1, canvasState.containerHeight || 1),
+    width: Math.max(1, editorViewportState.width || 1),
+    height: Math.max(1, editorViewportState.height || 1),
   })
 
   const getViewportPadding = (scaleValue) => {
@@ -579,8 +580,8 @@ export function useCanvas(getStage, getMainLayer) {
 
   // ========== 画布位置相关方法 ==========
   const centerCanvas = () => {
-    const containerWidth = canvasState.containerWidth || 1200
-    const containerHeight = canvasState.containerHeight || 800
+    const containerWidth = editorViewportState.width || 1200
+    const containerHeight = editorViewportState.height || 800
     const currentScale = scale.value || 1
     const { width: canvasWidthValue, height: canvasHeightValue } = getCanvasSize()
     const canvasWidth = canvasWidthValue * currentScale
@@ -662,7 +663,7 @@ export function useCanvas(getStage, getMainLayer) {
     if (!stage) return null
 
     const topLeft = stageToCanvas(0, 0)
-    const bottomRight = stageToCanvas(canvasState.containerWidth, canvasState.containerHeight)
+    const bottomRight = stageToCanvas(editorViewportState.width, editorViewportState.height)
 
     return {
       x: topLeft.x,
@@ -688,7 +689,7 @@ export function useCanvas(getStage, getMainLayer) {
     stopInertiaPan()
     storeSetScale(1)
     centerCanvas()
-    canvasState.isPanning = false
+    editorViewportState.isPanning = false
   }
 
   // ========== 鼠标事件处理 ==========
@@ -730,7 +731,7 @@ export function useCanvas(getStage, getMainLayer) {
     stopInertiaPan()
 
     interactionState.value.isPanning = true
-    canvasState.isPanning = true
+    editorViewportState.isPanning = true
     interactionState.value.allowPanInertia = Boolean(options.allowInertia)
     interactionState.value.panStart = { x: event.clientX, y: event.clientY }
     interactionState.value.stageStartPos = { ...stage.position() }
@@ -764,7 +765,7 @@ export function useCanvas(getStage, getMainLayer) {
 
   const stopPanning = (options = {}) => {
     interactionState.value.isPanning = false
-    canvasState.isPanning = false
+    editorViewportState.isPanning = false
 
     const allowInertia =
       options.allowInertia !== undefined

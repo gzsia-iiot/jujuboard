@@ -43,8 +43,8 @@
           <RulerOverlay
             :visible="canvasState.showRulers"
             :ruler-size="RULER_SIZE"
-            :container-width="canvasState.containerWidth"
-            :container-height="canvasState.containerHeight"
+            :container-width="editorViewportState.width"
+            :container-height="editorViewportState.height"
             :viewport-state="viewportState"
             :pointer-guide="pointerGuide"
             :is-guide-highlighted="isGuideHighlighted"
@@ -186,7 +186,11 @@ const { selectedIds } = storeToRefs(selectionStore)
 
 // 使用编辑器设置 store
 const settingsStore = useEditorSettingsStore()
-const { sidebarSettings, documentMeta } = storeToRefs(settingsStore)
+const {
+  sidebarSettings,
+  documentMeta,
+  viewportState: editorViewportState,
+} = storeToRefs(settingsStore)
 
 const isReady = ref(false)
 const isDragOver = ref(false)
@@ -360,8 +364,8 @@ const stageViewportStyle = computed(() => ({
 
 // 动态计算 stage 配置
 const stageConfig = computed(() => {
-  const containerWidth = Math.max(100, canvasState.containerWidth || 1200)
-  const containerHeight = Math.max(100, canvasState.containerHeight || 800)
+  const containerWidth = Math.max(100, editorViewportState.value.width || 1200)
+  const containerHeight = Math.max(100, editorViewportState.value.height || 800)
 
   return {
     width: containerWidth,
@@ -1215,7 +1219,11 @@ onMounted(() => {
 
   nextTick(() => {
     const stage = getStage()
-    centerCanvas()
+
+    if (stage) {
+      canvasControls.panToPosition(0, 0)
+    }
+
     syncViewportState()
   })
 })

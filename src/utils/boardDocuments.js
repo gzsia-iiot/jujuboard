@@ -3,7 +3,7 @@ const BOARD_REGISTRY_STORAGE_KEY = 'jujuboard:board-registry:v1'
 const DEFAULT_SCREEN_ID = 'screen-main'
 const DEFAULT_DOCUMENT_TITLE = '未命名画面'
 
-const DEFAULT_CANVAS_STATE = {
+export const DEFAULT_CANVAS_STATE = {
   width: 1920,
   height: 1080,
   showGrid: true,
@@ -12,7 +12,7 @@ const DEFAULT_CANVAS_STATE = {
   showCanvasInfo: false,
 }
 
-const DEFAULT_THEME_SETTINGS = {
+export const DEFAULT_THEME_SETTINGS = {
   canvasBackground: '#ffffff',
   defaultFill: '#ffffff',
   defaultStroke: '#1f2937',

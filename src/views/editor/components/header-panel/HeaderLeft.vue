@@ -46,20 +46,19 @@ const createCurrentBoardDocument = () => {
     nodes: editorStore.nodeList,
     canvasState: settingsStore.canvasState,
     themeSettings: settingsStore.themeSettings,
-    variableCenter: settingsStore.variableCenter,
   })
 }
 
 const handleSelect = (value) => {
   if (value === 'export-json') {
-    const document = createCurrentBoardDocument()
-    const json = JSON.stringify(document, null, 2)
+    const boardDocument = createCurrentBoardDocument()
+    const json = JSON.stringify(boardDocument, null, 2)
     const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
 
     const a = document.createElement('a')
     a.href = url
-    a.download = `${document.meta.screenId || 'board'}.json`
+    a.download = `${boardDocument.meta.title || boardDocument.meta.title || '画面'}.json`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)

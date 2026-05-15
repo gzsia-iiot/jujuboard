@@ -3,6 +3,8 @@ import { defineStore } from 'pinia'
 import { getUUID } from '@/utils'
 import {
   createDefaultDocumentMeta,
+  DEFAULT_CANVAS_STATE,
+  DEFAULT_THEME_SETTINGS,
   normalizeBoardDocument,
   normalizeCanvasState,
   normalizeDocumentMeta,
@@ -32,8 +34,8 @@ export const useEditorSettingsStore = defineStore(
   'editor-settings',
   () => {
     // 画布配置常量
-    const CANVAS_WIDTH = 1920
-    const CANVAS_HEIGHT = 1080
+    const CANVAS_WIDTH = DEFAULT_CANVAS_STATE.width
+    const CANVAS_HEIGHT = DEFAULT_CANVAS_STATE.height
     const GRID_SIZE = 20
     const MIN_SCALE = 0.1
     const MAX_SCALE = 5
@@ -44,19 +46,16 @@ export const useEditorSettingsStore = defineStore(
 
     const documentMeta = reactive(createDefaultDocumentMeta())
 
-    // 画布状态
-    const canvasState = reactive({
-      width: CANVAS_WIDTH,
-      height: CANVAS_HEIGHT,
-      containerWidth: 1200, // 设置默认值避免 NaN
-      containerHeight: 800, // 设置默认值避免 NaN
+    // 文档画布状态
+    const canvasState = reactive({ ...DEFAULT_CANVAS_STATE })
+
+    // 运行时视口状态
+    const viewportState = reactive({
+      width: 1200, // 设置默认值避免 NaN
+      height: 800, // 设置默认值避免 NaN
       isPanning: false,
       panStart: { x: 0, y: 0 },
       stageStartPos: { x: 0, y: 0 },
-      showGrid: true,
-      showRulers: false,
-      snapToGrid: false,
-      showCanvasInfo: false,
     })
 
     // 工具栏设置
@@ -85,10 +84,7 @@ export const useEditorSettingsStore = defineStore(
       theme: 'light', // 'light', 'dark', 'auto'
       backgroundColor: '#f5f5f5',
       gridColor: '#cbd5e1',
-      canvasBackground: '#ffffff',
-      defaultFill: '#ffffff',
-      defaultStroke: '#1f2937',
-      defaultStrokeWidth: 1,
+      ...DEFAULT_THEME_SETTINGS,
       selectionColor: '#3b82f6',
     })
 
@@ -159,8 +155,8 @@ export const useEditorSettingsStore = defineStore(
     }
 
     const updateContainerSize = (width, height) => {
-      canvasState.containerWidth = width
-      canvasState.containerHeight = height
+      viewportState.width = width
+      viewportState.height = height
     }
 
     const toggleGrid = () => {
@@ -244,17 +240,10 @@ export const useEditorSettingsStore = defineStore(
 
     const resetSettings = () => {
       scale.value = 1
-      canvasState.width = CANVAS_WIDTH
-      canvasState.height = CANVAS_HEIGHT
-      canvasState.showGrid = true
-      canvasState.showRulers = false
-      canvasState.snapToGrid = false
-      canvasState.showCanvasInfo = false
-      canvasState.isPanning = false
+      Object.assign(canvasState, DEFAULT_CANVAS_STATE)
+      viewportState.isPanning = false
 
-      themeSettings.defaultFill = '#ffffff'
-      themeSettings.defaultStroke = '#1f2937'
-      themeSettings.defaultStrokeWidth = 1
+      Object.assign(themeSettings, DEFAULT_THEME_SETTINGS)
 
       sidebarSettings.leftVisible = true
       sidebarSettings.rightVisible = true
@@ -285,6 +274,7 @@ export const useEditorSettingsStore = defineStore(
       scale,
       documentMeta,
       canvasState,
+      viewportState,
       toolbarSettings,
       sidebarSettings,
       variableCenter,
