@@ -1,45 +1,160 @@
 # jujuboard
 
-基于 Vue 3、Pinia 和 Konva 的可视化看板编辑器。
+基于 Vue 3、Pinia、Konva 的可视化看板编辑器。当前仓库已经覆盖编辑态、预览态、节点历史记录、基础文档协议和部分运行时能力，适合作为组态编辑器原型继续迭代。
 
-## Recommended IDE Setup
+## 快速开始
 
-[VSCode](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
+安装依赖：
 
 ```sh
 pnpm install
 ```
 
-## History Notes
-
-- 编辑器历史记录通过 `useEditorHistory` store 管理，节点相关入口统一由 `useEditorNodesStore()` 代理暴露。
-- 工具栏撤销/重做按钮与 `Ctrl/Cmd + Z`、`Ctrl/Cmd + Shift + Z` / `Ctrl/Cmd + Y` 使用的是同一套历史接口。
-- `setSavePoint()` 和 `hasUnsavedChanges` 已接入当前实现，可用于保存点判断。
-- 当前没有独立的历史面板 UI；如需查看历史列表，可使用 `getHistory()` 和 `getHistoryInfo()` 调试接口。
-- `UpdateNodeCommand` 支持 500ms 时间窗内的连续命令合并。
-
-## Document Protocol
-
-- 当前标准文档格式是 `board document`，结构为 `version + meta + nodes + settings`。
-- 编辑器导出会始终生成完整 `board document` JSON，而不是裸节点数组。
-- 编辑器导入要求使用完整 `board document` JSON。
-- 编辑态会在本地 registry 中按 `meta.screenId` 保存文档，供预览页读取。
-- 预览页支持两种来源：`screenId` 从本地 registry 读取，或 `documentUrl` 从远程 JSON 读取；两者最终都会归一化成同一份 `board document`。
-
-### Compile and Hot-Reload for Development
+启动开发环境：
 
 ```sh
 pnpm dev
 ```
 
-### Compile and Minify for Production
+生产构建：
 
 ```sh
 pnpm build
 ```
+
+本地预览构建产物：
+
+```sh
+pnpm preview
+```
+
+生成元素清单：
+
+```sh
+pnpm gen-elements
+```
+
+## 入口说明
+
+- 编辑器入口：`/`
+- 预览入口：`/preview`
+
+路由定义在 [src/router/index.js](src/router/index.js)。
+
+编辑器主页面是 [src/views/editor/Workspace.vue](src/views/editor/Workspace.vue)。
+预览页面是 [src/views/preview/Index.vue](src/views/preview/Index.vue)。
+
+## 核心目录
+
+- `src/views/editor/`：编辑器主界面、画布、工具栏、属性面板、命令系统。
+- `src/views/preview/`：画面预览态加载与渲染。
+- `src/store/modules/`：节点、设置、历史、选区、变量绑定、实时数据等 store。
+- `src/elements/`：内置图元与业务元素组件，例如图形、文本、iframe、标签。
+- `src/utils/boardDocuments.js`：文档协议、registry 读写和文档归一化。
+- `docs/`：阶段计划和局部设计说明。
+
+## 当前主链路
+
+1. 在编辑器里拖入元素并编辑属性。
+2. 节点修改通过命令系统写入历史记录。
+3. 当前画面会被保存成 `board document` 并写入本地 registry。
+4. 预览页通过 `screenId` 或 `documentUrl` 读取文档并渲染。
+
+## 历史记录
+
+- 历史记录由 `useEditorHistory` store 管理，对外统一通过 `useEditorNodesStore()` 暴露。
+- 工具栏按钮和 `Ctrl/Cmd + Z`、`Ctrl/Cmd + Shift + Z`、`Ctrl/Cmd + Y` 走的是同一套撤销重做接口。
+- `setSavePoint()` 和 `hasUnsavedChanges` 已可用。
+- `UpdateNodeCommand` 支持 500ms 时间窗内的连续命令合并。
+- 当前没有独立的历史面板 UI；如需查看历史列表，可使用 `getHistory()` 和 `getHistoryInfo()`。
+
+## 文档协议
+
+- 当前唯一标准格式是 `board document`。
+- 结构固定为 `version + meta + nodes + settings`。
+- 编辑器导出始终生成完整 `board document` JSON。
+- 编辑器导入要求使用完整 `board document` JSON。
+- 编辑态会按 `meta.screenId` 将文档保存到本地 registry，供预览页读取。
+- 预览页支持两种来源：
+  - `screenId`：从本地 registry 加载。
+  - `documentUrl`：从远程 JSON 加载。
+
+## 当前已完成能力
+
+- 基础画布交互：缩放、平移、滚轮、触摸、标尺显示、框选。
+- 节点编辑：拖拽、属性修改、图层调整、复制、删除。
+- 历史记录：撤销、重做、保存点、命令合并。
+- 文档链路：导出、导入、本地 registry 持久化、预览加载。
+- 预览运行时：按 `screenId` 切换画面，支持 iframe 画面跳转上下文。
+- 变量绑定雏形：`ArcTags` 可消费变量绑定与实时数据 store。
+
+## 当前明确边界
+
+- 没有独立的历史面板 UI。
+- 没有正式测试体系，当前主要依赖手工回归和构建验证。
+- 变量运行时仍是 `useVariableBindings.js` + `useRealtimeData.js` 双 store 方案，尚未收敛到统一运行时层。
+- 快捷键配置虽然在设置 store 中有定义，但实际解析仍有部分硬编码路径。
+- 预览态会复用持久化设置 store，编辑态与预览态的状态隔离还不彻底。
+
+## 建议阅读顺序
+
+1. [src/views/editor/Workspace.vue](src/views/editor/Workspace.vue)
+2. [src/views/editor/composables/useCanvas.js](src/views/editor/composables/useCanvas.js)
+3. [src/store/modules/useEditorNodes.js](src/store/modules/useEditorNodes.js)
+4. [src/store/modules/useEditorHistory.js](src/store/modules/useEditorHistory.js)
+5. [src/utils/boardDocuments.js](src/utils/boardDocuments.js)
+
+## 开发规范草案
+
+下面这组约束是当前仓库继续开发时的默认规则。没有明确理由时，新代码应遵守这些入口和边界。
+
+### 1. 画布交互入口
+
+- 所有画布平移、缩放、滚轮、触摸、拖放相关逻辑统一收口到 `useCanvas.js`。
+- `Workspace.vue` 只负责装配和事件接线，不再新增第二套并行交互实现。
+- 工具栏、快捷键、画布事件如果需要驱动画布行为，应优先调用 `canvasControls` 暴露的方法，而不是各自复制一份控制逻辑。
+
+### 2. 文档协议入口
+
+- 文档协议统一走 `src/utils/boardDocuments.js`。
+- 新增导入、导出、保存、预览相关能力时，默认操作对象是完整 `board document`，不是裸节点数组。
+- 文档结构、版本号、registry key、归一化逻辑应只在 `boardDocuments.js` 中维护，其他模块只消费，不重新定义。
+
+### 3. 节点修改入口
+
+- 会影响画布内容的节点变更，默认通过命令系统接入历史记录。
+- UI 层优先调用 `useEditorNodesStore()` 暴露的历史代理方法，例如 `addNodeWithHistory()`、`updateNodeWithHistory()`、`removeNodesWithHistory()`。
+- 只有在命令执行内部或明确不需要历史记录的场景，才直接调用底层 `addNode()`、`updateNode()`、`removeNode()`。
+
+### 4. 编辑态与预览态边界
+
+- 预览态不应直接引入新的编辑器交互逻辑。
+- 预览页允许复用文档协议和元素渲染能力，但不应把新的运行时行为写回编辑器持久化状态。
+- 如果必须共享 store，优先共享只读数据或归一化后的文档数据，避免让预览逻辑污染编辑态设置。
+
+### 5. 状态归属规则
+
+- 画布尺寸、缩放、主题、侧边栏和文档元信息归 `useEditorSettingsStore()`。
+- 节点内容和节点级历史代理归 `useEditorNodesStore()`。
+- 命令栈、撤销重做、保存点归 `useEditorHistoryStore()`。
+- 选区语义归 `useEditorSelectionStore()`。
+- 变量绑定和实时数据能力目前分别在 `useVariableBindings.js` 与 `useRealtimeData.js`，在正式收敛前不要再新增第三套运行时入口。
+
+### 6. 废弃代码处理
+
+- 废弃模块应删除，不长期保留双轨入口。
+- 如果某条旧链路暂时还不能删，必须在调用方和文件头明确标注“过渡用途”和后续收口目标。
+- 文档如果描述了某个能力，而实现暂时不存在，应在文档中明确标成“后续阶段”，不要写成当前已落地能力。
+
+### 7. 新功能接线建议
+
+- 新画布行为：先看 `Workspace.vue` 和 `useCanvas.js`。
+- 新节点能力：先看 `useEditorNodesStore()`、`NodeCommands.js`、对应元素组件。
+- 新文档字段：先改 `boardDocuments.js`，再同步设置 store、导入导出、预览链路。
+- 新预览能力：先看 `Index.vue` 和 `screenResolver.js`，确认不会反向污染编辑态。
+
+### 8. 最低验证要求
+
+- 涉及运行时代码的改动，至少通过一次 `pnpm build`。
+- 涉及画布、历史、导入导出、预览链路的改动，至少补一轮对应手工回归。
+- 如果改动改变了公共入口、协议或职责边界，应同步更新 README 或 docs。
