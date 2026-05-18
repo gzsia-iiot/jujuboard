@@ -25,7 +25,7 @@ export class Command {
 }
 
 /**
- * 可合并命令接口 - 用于连续相同类型的操作合并
+ * 可合并命令接口 - 仅在历史记录管理器显式启用合并时生效
  */
 export class MergeableCommand extends Command {
   /**

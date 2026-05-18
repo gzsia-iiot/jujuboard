@@ -5,6 +5,7 @@ import {
   resolveComponent,
   onMounted,
   onUpdated,
+  onBeforeUnmount,
   onUnmounted,
   watch,
   nextTick,
@@ -63,9 +64,23 @@ export const KonvaDomOverlay = defineComponent({
     const GroupComp = resolveComponent(`${props.componentPrefix}Group`)
     const groupRef = ref(null)
     const contentRef = ref(null)
+    let mountedOverlayElement = null
 
     const getGroupNode = () => {
       return groupRef.value?.getNode?.() ?? null
+    }
+
+    const cleanupOverlay = () => {
+      const overlayElement = mountedOverlayElement ?? contentRef.value
+      if (!overlayElement) {
+        return
+      }
+
+      overlayElement.parentNode?.removeChild(overlayElement)
+
+      if (mountedOverlayElement === overlayElement) {
+        mountedOverlayElement = null
+      }
     }
 
     const syncOverlay = () => {
@@ -120,9 +135,15 @@ export const KonvaDomOverlay = defineComponent({
 
       stageContainer.style.position = 'relative'
 
+      if (overlayElement.parentNode && overlayElement.parentNode !== stageContainer) {
+        overlayElement.parentNode.removeChild(overlayElement)
+      }
+
       if (overlayElement.parentNode !== stageContainer) {
         stageContainer.appendChild(overlayElement)
       }
+
+      mountedOverlayElement = overlayElement
 
       groupNode.off('absoluteTransformChange', syncOverlay)
       groupNode.on('absoluteTransformChange', syncOverlay)
@@ -137,10 +158,14 @@ export const KonvaDomOverlay = defineComponent({
       mountOverlay()
     })
 
-    onUnmounted(() => {
+    onBeforeUnmount(() => {
       const groupNode = getGroupNode()
       groupNode?.off('absoluteTransformChange', syncOverlay)
-      contentRef.value?.parentNode?.removeChild(contentRef.value)
+      cleanupOverlay()
+    })
+
+    onUnmounted(() => {
+      cleanupOverlay()
     })
 
     watch(

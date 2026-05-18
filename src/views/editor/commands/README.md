@@ -7,9 +7,10 @@
 - ✅ Undo/Redo 操作
 - ✅ 命令合并（连续相同操作自动合并）
 - ✅ 键盘快捷键支持
-- ✅ 历史记录面板
 - ✅ 保存点管理
 - ✅ 未保存状态提示
+
+当前实现没有独立的“历史记录面板”UI。历史状态通过工具栏按钮、快捷键，以及 `getHistory()` / `getHistoryInfo()` 调试接口暴露。
 
 ## 功能特性
 
@@ -31,24 +32,16 @@
 
 #### 命令合并
 
-- 连续的位置移动会自动合并为一个命令
-- 快速连续的属性修改会合并
+- 同一节点在 500ms 内的连续 `UpdateNodeCommand` 会自动合并为一个命令
+- 这覆盖了拖拽位移和短时间内连续属性修改两类更新
 - 合并时间窗口：500ms
 
-### 3. 历史记录面板
-
-位于右侧面板下方，显示：
-
-- 所有执行过的命令列表
-- 当前命令位置指示
-- 命令描述信息
-- 历史记录统计
-
-### 4. 保存状态管理
+### 3. 保存状态管理
 
 - **保存**: `Ctrl+S` (Windows/Linux) 或 `Cmd+S` (Mac)
-- 工具栏显示未保存状态（橙色星号）
-- 标题栏显示保存状态
+- `setSavePoint()` 会把当前历史索引标记为已保存
+- `hasUnsavedChanges` 会在后续命令执行后重新变为 `true`
+- 当前工具栏只提供保存快捷键入口，不显示独立的未保存状态 UI
 
 ## 技术实现
 
@@ -69,14 +62,14 @@ Command (抽象基类)
 
 1. **Command.js** - 命令基类定义
 2. **NodeCommands.js** - 节点操作命令实现
-3. **CommandHistory.js** - 历史记录管理器
-4. **useEditorNodes** - 增强的节点管理器
+3. **useEditorHistory.js** - 历史记录 store
+4. **useEditorNodes.js** - 对外统一暴露节点操作和历史代理接口
 
 ### 使用方式
 
 ```javascript
-// 获取节点管理器
-const nodeManager = useEditorNodes()
+// 获取节点管理 store
+const nodeManager = useEditorNodesStore()
 
 // 执行带历史记录的操作
 nodeManager.addNodeWithHistory(elementData, position)
@@ -87,6 +80,8 @@ nodeManager.removeNodeWithHistory(nodeId)
 nodeManager.undo()
 nodeManager.redo()
 nodeManager.getHistoryInfo()
+nodeManager.getHistory()
+nodeManager.setSavePoint()
 ```
 
 ## 扩展指南
@@ -116,16 +111,19 @@ export class CustomCommand extends Command {
 ### 集成到编辑器
 
 ```javascript
-// 在节点管理器中添加新方法
-customOperationWithHistory(params) {
-  const command = new CustomCommand(this, params)
-  this.commandHistory.executeCommand(command)
+import { useEditorHistoryStore } from '@/store/modules/useEditorHistory'
+
+const historyStore = useEditorHistoryStore()
+
+const customOperationWithHistory = (commandManager, params) => {
+  const command = new CustomCommand(commandManager, params)
+  historyStore.executeCommand(command)
 }
 ```
 
 ## 注意事项
 
-1. **性能优化**: 历史记录限制为100条，超出自动清理
+1. **性能优化**: 历史记录限制为50条，超出自动清理
 2. **内存管理**: 命令对象保存操作前后状态，注意避免循环引用
 3. **状态一致性**: 所有修改操作都应通过命令系统执行
 4. **错误处理**: 命令执行失败时需要适当的错误处理机制

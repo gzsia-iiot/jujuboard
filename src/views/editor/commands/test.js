@@ -8,6 +8,11 @@ import { useEditorNodesStore } from '@/store/modules/useEditorNodes.js'
 // 创建测试函数
 export function testHistoryFeatures() {
   const nodeManager = useEditorNodesStore()
+  const logHistoryInfo = (label) => {
+    const info = nodeManager.getHistoryInfo()
+    console.log(label, info)
+    return info
+  }
 
   console.log('=== 编辑器历史记录功能测试 ===')
 
@@ -23,7 +28,7 @@ export function testHistoryFeatures() {
 
   nodeManager.addNodeWithHistory(testElement, { x: 100, y: 100 })
   console.log('✅ 添加节点完成')
-  console.log('历史信息:', nodeManager.getHistoryInfo())
+  logHistoryInfo('历史信息:')
 
   // 测试2: 更新节点
   console.log('\n2. 测试更新节点')
@@ -32,20 +37,23 @@ export function testHistoryFeatures() {
     const nodeId = nodes[nodes.length - 1].id
     nodeManager.updateNodeWithHistory(nodeId, { x: 150, y: 150 })
     console.log('✅ 更新节点位置完成')
-    console.log('历史信息:', nodeManager.getHistoryInfo())
+
+    nodeManager.updateNodeWithHistory(nodeId, { x: 180, y: 180 })
+    console.log('✅ 连续更新同一节点，检查是否命令合并')
+    logHistoryInfo('历史信息:')
   }
 
   // 测试3: 撤销操作
   console.log('\n3. 测试撤销操作')
   const undoResult = nodeManager.undo()
   console.log('撤销结果:', undoResult)
-  console.log('历史信息:', nodeManager.getHistoryInfo())
+  logHistoryInfo('历史信息:')
 
   // 测试4: 重做操作
   console.log('\n4. 测试重做操作')
   const redoResult = nodeManager.redo()
   console.log('重做结果:', redoResult)
-  console.log('历史信息:', nodeManager.getHistoryInfo())
+  logHistoryInfo('历史信息:')
 
   // 测试5: 获取历史记录列表
   console.log('\n5. 历史记录列表')
@@ -61,6 +69,13 @@ export function testHistoryFeatures() {
   console.log('有未保存更改:', nodeManager.hasUnsavedChanges)
   nodeManager.setSavePoint()
   console.log('设置保存点后，有未保存更改:', nodeManager.hasUnsavedChanges)
+  console.log('再次执行修改后，应恢复为未保存状态')
+
+  const latestNode = nodeManager.nodeList[nodeManager.nodeList.length - 1]
+  if (latestNode) {
+    nodeManager.updateNodeWithHistory(latestNode.id, { x: latestNode.x + 10 })
+    console.log('保存点后的修改结果，有未保存更改:', nodeManager.hasUnsavedChanges)
+  }
 
   console.log('\n=== 测试完成 ===')
 }

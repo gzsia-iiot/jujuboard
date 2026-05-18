@@ -33,6 +33,19 @@ export const useEditorHistoryStore = defineStore('editor-history', () => {
       historyStack.value.splice(currentIndex.value + 1)
     }
 
+    const previousCommand = historyStack.value[currentIndex.value]
+    const canMerge =
+      previousCommand &&
+      typeof previousCommand.canMergeWith === 'function' &&
+      typeof previousCommand.mergeWith === 'function' &&
+      previousCommand.canMergeWith(command)
+
+    if (canMerge) {
+      command.execute()
+      previousCommand.mergeWith(command)
+      return previousCommand
+    }
+
     // 执行命令
     command.execute()
 
@@ -48,6 +61,8 @@ export const useEditorHistoryStore = defineStore('editor-history', () => {
         savedIndex.value--
       }
     }
+
+    return command
   }
 
   // 基础历史记录操作

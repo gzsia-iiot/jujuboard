@@ -132,13 +132,9 @@ export class UpdateNodeCommand extends MergeableCommand {
     if (!(other instanceof UpdateNodeCommand)) return false
     if (other.nodeId !== this.nodeId) return false
 
-    // 如果是位置变化且时间间隔小于500ms，可以合并
+    // 同一节点在短时间内的连续更新可以合并为一条历史记录。
     const timeDiff = other.timestamp - this.timestamp
-    const isPositionUpdate =
-      ('x' in this.newProps || 'y' in this.newProps) &&
-      ('x' in other.newProps || 'y' in other.newProps)
-
-    return isPositionUpdate && timeDiff < 500
+    return timeDiff < 500
   }
 
   mergeWith(other) {
