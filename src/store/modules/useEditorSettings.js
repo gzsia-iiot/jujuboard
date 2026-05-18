@@ -1,6 +1,5 @@
 import { ref, computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
-import { getUUID } from '@/utils'
 import {
   createDefaultDocumentMeta,
   DEFAULT_CANVAS_STATE,
@@ -9,26 +8,7 @@ import {
   normalizeCanvasState,
   normalizeDocumentMeta,
   normalizeThemeSettings,
-  normalizeVariableCenter,
 } from '@/utils/boardDocuments'
-
-const createDefaultVariableDefinition = () => ({
-  id: getUUID(),
-  key: 'demo.variable',
-  name: '示例变量',
-  sourceType: 'mqtt',
-  fallbackValue: '--',
-  mqttBrokerUrl: '',
-  mqttTopic: '',
-  mqttUsername: '',
-  mqttPassword: '',
-  httpUrl: '',
-  httpMethod: 'GET',
-  httpHeaders: '',
-  httpBody: '',
-  httpValuePath: 'value',
-  httpInterval: 5000,
-})
 
 export const useEditorSettingsStore = defineStore(
   'editor-settings',
@@ -72,11 +52,6 @@ export const useEditorSettingsStore = defineStore(
       leftWidth: 280,
       rightWidth: 280,
       canvasSettingVisible: false,
-      variableCenterVisible: false,
-    })
-
-    const variableCenter = reactive({
-      variables: [createDefaultVariableDefinition()],
     })
 
     // 编辑器主题设置
@@ -179,32 +154,6 @@ export const useEditorSettingsStore = defineStore(
       sidebarSettings.canvasSettingVisible = !sidebarSettings.canvasSettingVisible
     }
 
-    const toggleVariableCenter = () => {
-      sidebarSettings.variableCenterVisible = !sidebarSettings.variableCenterVisible
-    }
-
-    const addVariableDefinition = () => {
-      const variable = createDefaultVariableDefinition()
-      variableCenter.variables.push(variable)
-      return variable
-    }
-
-    const replaceVariableDefinitions = (variables) => {
-      const normalizedVariableCenter = normalizeVariableCenter({ variables })
-      variableCenter.variables.splice(
-        0,
-        variableCenter.variables.length,
-        ...normalizedVariableCenter.variables,
-      )
-      return variableCenter.variables
-    }
-
-    const removeVariableDefinition = (id) => {
-      const index = variableCenter.variables.findIndex((item) => item.id === id)
-      if (index < 0) return null
-      return variableCenter.variables.splice(index, 1)[0] ?? null
-    }
-
     const setDocumentMeta = (meta) => {
       Object.assign(documentMeta, normalizeDocumentMeta({ ...documentMeta, ...meta }))
       return documentMeta
@@ -229,8 +178,6 @@ export const useEditorSettingsStore = defineStore(
       themeSettings.defaultStroke = nextThemeSettings.defaultStroke
       themeSettings.defaultStrokeWidth = nextThemeSettings.defaultStrokeWidth
 
-      replaceVariableDefinitions(document.variableCenter.variables)
-
       return document
     }
 
@@ -248,15 +195,8 @@ export const useEditorSettingsStore = defineStore(
       sidebarSettings.leftVisible = true
       sidebarSettings.rightVisible = true
       sidebarSettings.canvasSettingVisible = false
-      sidebarSettings.variableCenterVisible = false
 
       Object.assign(documentMeta, createDefaultDocumentMeta())
-
-      variableCenter.variables.splice(
-        0,
-        variableCenter.variables.length,
-        createDefaultVariableDefinition(),
-      )
 
       setTheme('light')
     }
@@ -277,7 +217,6 @@ export const useEditorSettingsStore = defineStore(
       viewportState,
       toolbarSettings,
       sidebarSettings,
-      variableCenter,
       themeSettings,
       keyboardSettings,
       performanceSettings,
@@ -297,10 +236,6 @@ export const useEditorSettingsStore = defineStore(
       toggleSnapToGrid,
       toggleCanvasInfo,
       toggleCanvasSettings,
-      toggleVariableCenter,
-      addVariableDefinition,
-      replaceVariableDefinitions,
-      removeVariableDefinition,
       setDocumentMeta,
       applyBoardDocumentSettings,
       setTheme,

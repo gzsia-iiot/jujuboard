@@ -77,12 +77,6 @@ const selectionStore = useEditorSelectionStore()
 const settingsStore = useEditorSettingsStore()
 
 const { firstId, isEmpty } = storeToRefs(selectionStore)
-const variableOptions = computed(() => {
-  return settingsStore.variableCenter.variables.map((item) => ({
-    label: item.name || item.key,
-    value: item.key,
-  }))
-})
 
 // 当前选中的节点
 const selectedNode = computed(() => {
@@ -101,9 +95,7 @@ const currentConfig = computed(() => {
   if (isEmpty.value) {
     return getCanvasConfig()
   }
-  return getNodeConfig(selectedNode.value, {
-    variableOptions: variableOptions.value,
-  })
+  return getNodeConfig(selectedNode.value)
 })
 
 // 组件映射

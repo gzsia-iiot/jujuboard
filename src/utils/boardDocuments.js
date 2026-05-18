@@ -101,26 +101,7 @@ export const normalizeThemeSettings = (themeSettings) => {
   }
 }
 
-export const normalizeVariableCenter = (variableCenter) => {
-  const nextVariableCenter = isPlainObject(variableCenter) ? variableCenter : {}
-  const variables = Array.isArray(nextVariableCenter.variables)
-    ? nextVariableCenter.variables
-    : Array.isArray(variableCenter)
-      ? variableCenter
-      : []
-
-  return {
-    variables: cloneJson(variables, []),
-  }
-}
-
-export const createBoardDocument = ({
-  meta,
-  nodes,
-  canvasState,
-  themeSettings,
-  variableCenter,
-} = {}) => {
+export const createBoardDocument = ({ meta, nodes, canvasState, themeSettings } = {}) => {
   return {
     version: BOARD_DOCUMENT_VERSION,
     meta: normalizeDocumentMeta(meta),
@@ -129,7 +110,6 @@ export const createBoardDocument = ({
       canvasState: normalizeCanvasState(canvasState),
       themeSettings: normalizeThemeSettings(themeSettings),
     },
-    variableCenter: normalizeVariableCenter(variableCenter),
   }
 }
 
@@ -153,7 +133,6 @@ export const normalizeBoardDocument = (rawValue) => {
         : [],
     canvasState: rawValue.canvasState ?? settings.canvasState,
     themeSettings: rawValue.themeSettings ?? settings.themeSettings,
-    variableCenter: rawValue.variableCenter ?? settings.variableCenter,
   })
 }
 

@@ -10,7 +10,6 @@
 import { computed, onUnmounted, watch } from 'vue'
 import { useVariableBindingsStore } from '@/store/modules/useVariableBindings'
 import { useRealtimeDataStore } from '@/store/modules/useRealtimeData'
-import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 
 const DEFAULT_TEMPLATE = '{value}'
 const DEFAULT_FALLBACK_VALUE = '--'
@@ -24,7 +23,6 @@ const props = defineProps({
 
 const variableBindingsStore = useVariableBindingsStore()
 const realtimeDataStore = useRealtimeDataStore()
-const settingsStore = useEditorSettingsStore()
 
 const normalizeTemplateValue = (value) => {
   if (value == null || value === '') {
@@ -39,19 +37,11 @@ const applyTemplate = (template, value) => {
   return nextTemplate.includes('{value}') ? nextTemplate.replaceAll('{value}', value) : nextTemplate
 }
 
-const bindingId = computed(() => `node:${props.config.id}`)
 const bindingConfig = computed(() => props.config.dataBinding ?? null)
-const selectedGlobalVariable = computed(() => {
-  const variableKey = bindingConfig.value?.variableKey
-  if (!variableKey) return null
-  return settingsStore.variableCenter.variables.find((item) => item.key === variableKey) ?? null
-})
+const bindingId = computed(() => `node:${props.config.id}`)
 const currentValue = computed(() => {
   const variableKey = bindingConfig.value?.variableKey
-  const fallbackValue =
-    bindingConfig.value?.fallbackValue ||
-    selectedGlobalVariable.value?.fallbackValue ||
-    DEFAULT_FALLBACK_VALUE
+  const fallbackValue = bindingConfig.value?.fallbackValue || DEFAULT_FALLBACK_VALUE
 
   return realtimeDataStore.getValue(variableKey, fallbackValue)
 })
@@ -129,8 +119,8 @@ const textConfig = computed(() => {
 })
 
 watch(
-  () => ({ binding: bindingConfig.value, variable: selectedGlobalVariable.value }),
-  ({ binding: value }) => {
+  bindingConfig,
+  (value) => {
     variableBindingsStore.registerBinding(bindingId.value, value)
   },
   { deep: true, immediate: true },

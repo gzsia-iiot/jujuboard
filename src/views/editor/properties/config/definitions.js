@@ -13,18 +13,6 @@ const horizontalAlignOptions = [
   { label: '右对齐', value: 'right' },
 ]
 
-const variableSourceOptions = [
-  { label: '全局变量', value: 'global' },
-  { label: '本地 HTTP', value: 'http' },
-]
-
-const httpMethodOptions = [
-  { label: 'GET', value: 'GET' },
-  { label: 'POST', value: 'POST' },
-  { label: 'PUT', value: 'PUT' },
-  { label: 'PATCH', value: 'PATCH' },
-]
-
 const iframeSourceOptions = [
   { label: '组态画面', value: 'screen' },
   { label: '外部 URL', value: 'url' },
@@ -223,43 +211,12 @@ const variableDisplayProps = [
   {
     title: '变量绑定',
     items: [
-      {
-        label: '绑定方式',
-        key: 'dataBinding.sourceMode',
-        type: EDITOR_TYPES.SELECT,
-        options: variableSourceOptions,
-      },
-      { label: '全局变量', key: 'dataBinding.variableKey', type: EDITOR_TYPES.SELECT },
-      { label: '空值占位', key: 'dataBinding.fallbackValue', type: EDITOR_TYPES.TEXT },
-    ],
-  },
-]
-
-const variableHttpOverrideProps = [
-  {
-    title: 'HTTP 覆盖',
-    items: [
       { label: '变量标识', key: 'dataBinding.variableKey', type: EDITOR_TYPES.TEXT },
-      { label: '请求地址', key: 'dataBinding.httpOverride.httpUrl', type: EDITOR_TYPES.TEXT },
-      {
-        label: '请求方法',
-        key: 'dataBinding.httpOverride.httpMethod',
-        type: EDITOR_TYPES.SELECT,
-        options: httpMethodOptions,
-      },
-      {
-        label: '请求头 JSON',
-        key: 'dataBinding.httpOverride.httpHeaders',
-        type: EDITOR_TYPES.TEXT,
-      },
-      { label: '请求体', key: 'dataBinding.httpOverride.httpBody', type: EDITOR_TYPES.TEXT },
-      { label: '取值路径', key: 'dataBinding.httpOverride.httpValuePath', type: EDITOR_TYPES.TEXT },
-      {
-        label: '轮询间隔(ms)',
-        key: 'dataBinding.httpOverride.httpInterval',
-        type: EDITOR_TYPES.NUMBER,
-        min: 500,
-      },
+      { label: 'Broker', key: 'dataBinding.mqttBrokerUrl', type: EDITOR_TYPES.TEXT },
+      { label: 'Topic', key: 'dataBinding.mqttTopic', type: EDITOR_TYPES.TEXT },
+      { label: '用户名', key: 'dataBinding.mqttUsername', type: EDITOR_TYPES.TEXT },
+      { label: '密码', key: 'dataBinding.mqttPassword', type: EDITOR_TYPES.TEXT },
+      { label: '空值占位', key: 'dataBinding.fallbackValue', type: EDITOR_TYPES.TEXT },
     ],
   },
 ]
@@ -329,7 +286,6 @@ export const getNodeConfig = (node, options = {}) => {
   if (!node) return []
 
   let config = [...commonProps]
-  const variableOptions = Array.isArray(options.variableOptions) ? options.variableOptions : []
 
   // 根据组件类型添加特定属性
   if (['konva-rect', 'arc-image', 'arc-svg'].includes(node.component)) {
@@ -354,21 +310,6 @@ export const getNodeConfig = (node, options = {}) => {
     config = [...config, ...textProps]
   } else if (node.component === 'arc-tags') {
     config = [...config, ...variableDisplayProps]
-
-    const variableBindingGroup = config.find((group) => group.title === '变量绑定')
-    const variableSelectItem = variableBindingGroup?.items.find(
-      (item) => item.key === 'dataBinding.variableKey',
-    )
-
-    if (variableSelectItem) {
-      variableSelectItem.options = variableOptions.length
-        ? variableOptions
-        : [{ label: '暂无全局变量', value: '' }]
-    }
-
-    if (node.dataBinding?.sourceMode === 'http') {
-      config = [...config, ...variableHttpOverrideProps]
-    }
   } else if (node.component === 'arc-iframe' || node.component === 'arc-modal-iframe') {
     config = [...config, ...iframeSourceProps]
 

@@ -58,7 +58,7 @@ const handleSelect = (value) => {
 
     const a = document.createElement('a')
     a.href = url
-    a.download = `${boardDocument.meta.title || boardDocument.meta.title || '画面'}.json`
+    a.download = `${boardDocument.meta.title || boardDocument.meta.screenId || '画面'}.json`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
