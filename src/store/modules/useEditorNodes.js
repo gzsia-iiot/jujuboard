@@ -1,5 +1,5 @@
 import { ref, readonly, computed } from 'vue'
-import { defineStore } from 'pinia'
+import { defineStore, storeToRefs } from 'pinia'
 import { getUUID } from '@/utils'
 import { useEditorHistoryStore } from '@/store/modules/useEditorHistory'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
@@ -82,6 +82,7 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
 
   const historyStore = useEditorHistoryStore()
   const settingsStore = useEditorSettingsStore()
+  const { canUndo, canRedo, hasUnsavedChanges, historyInfo } = storeToRefs(historyStore)
 
   // 基础查询
   const findNode = (id) => nodes.value.find((n) => n.id === id)
@@ -231,12 +232,28 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     historyStore.executeCommand(command)
   }
 
+  const undo = () => historyStore.undo()
+
+  const redo = () => historyStore.redo()
+
+  const setSavePoint = () => historyStore.setSavePoint()
+
+  const clearHistory = () => historyStore.clearHistory()
+
+  const getHistoryInfo = () => historyStore.getHistoryInfo()
+
+  const getHistory = () => historyStore.getHistory()
+
   return {
     // 状态
     nodeList: readonly(nodes),
     nodeCount,
     hasNodes,
     nodeIds,
+    canUndo,
+    canRedo,
+    hasUnsavedChanges,
+    historyInfo,
 
     // 基础操作
     createNode,
@@ -259,5 +276,13 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     removeNodesWithHistory,
     duplicateNodeWithHistory,
     changeNodeLayerWithHistory,
+
+    // 统一历史接口
+    undo,
+    redo,
+    setSavePoint,
+    clearHistory,
+    getHistoryInfo,
+    getHistory,
   }
 })

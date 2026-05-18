@@ -1,6 +1,5 @@
 import { onMounted, onUnmounted } from 'vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
-import { useEditorHistoryStore } from '@/store/modules/useEditorHistory'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 
 /**
@@ -8,7 +7,6 @@ import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
  */
 export function useEditorShortcuts(actions = {}) {
   const nodeManager = useEditorNodesStore()
-  const historyStore = useEditorHistoryStore()
   const selectionStore = useEditorSelectionStore()
 
   const removeSelectedNodes = () => {
@@ -37,17 +35,17 @@ export function useEditorShortcuts(actions = {}) {
           e.preventDefault()
           if (e.shiftKey) {
             // Ctrl+Shift+Z: 重做
-            historyStore?.redo()
+            nodeManager?.redo()
           } else {
             // Ctrl+Z: 撤销
-            historyStore?.undo()
+            nodeManager?.undo()
           }
           break
 
         case 'y':
           e.preventDefault()
           // Ctrl+Y: 重做
-          historyStore?.redo()
+          nodeManager?.redo()
           break
 
         case 's':

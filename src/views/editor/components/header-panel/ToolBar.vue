@@ -63,10 +63,9 @@
   </div>
 </template>
 <script setup>
-import { onMounted, onUnmounted, computed, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
-import { useEditorHistoryStore } from '@/store/modules/useEditorHistory'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import { IconDown, IconUndo, IconRedo } from '@arco-design/web-vue/es/icon'
 
@@ -95,19 +94,16 @@ const scaleValue = computed(() => settingsStore.scale)
 
 // 使用节点管理 store
 const nodeStore = useEditorNodesStore()
-
-// 使用历史记录 store
-const historyStore = useEditorHistoryStore()
-const { canUndo, canRedo } = storeToRefs(historyStore)
+const { canUndo, canRedo } = storeToRefs(nodeStore)
 
 // 撤销操作
 const handleUndo = () => {
-  historyStore.undo()
+  nodeStore.undo()
 }
 
 // 重做操作
 const handleRedo = () => {
-  historyStore.redo()
+  nodeStore.redo()
 }
 
 // 保存操作
@@ -214,8 +210,4 @@ const handleToggleFullscreen = () => {
 const handleToggleSettings = () => {
   canvasSettingVisible.value = !canvasSettingVisible.value
 }
-
-onMounted(() => {})
-
-onUnmounted(() => {})
 </script>

@@ -15,6 +15,7 @@ export const useEditorHistoryStore = defineStore('editor-history', () => {
   const historyInfo = computed(() => ({
     currentIndex: currentIndex.value,
     historyLength: historyStack.value.length,
+    historySize: historyStack.value.length,
     canUndo: canUndo.value,
     canRedo: canRedo.value,
     hasUnsavedChanges: hasUnsavedChanges.value,
@@ -64,7 +65,10 @@ export const useEditorHistoryStore = defineStore('editor-history', () => {
       const command = historyStack.value[currentIndex.value]
       command.undo()
       currentIndex.value--
+      return true
     }
+
+    return false
   }
 
   const redo = () => {
@@ -72,7 +76,10 @@ export const useEditorHistoryStore = defineStore('editor-history', () => {
       const command = historyStack.value[currentIndex.value + 1]
       command.execute()
       currentIndex.value++
+      return true
     }
+
+    return false
   }
 
   /**
@@ -86,6 +93,17 @@ export const useEditorHistoryStore = defineStore('editor-history', () => {
 
   const setSavePoint = () => {
     savedIndex.value = currentIndex.value
+  }
+
+  const getHistoryInfo = () => historyInfo.value
+
+  const getHistory = () => {
+    return historyStack.value.map((command, index) => ({
+      index,
+      description: command.getDescription?.() || `Command ${index + 1}`,
+      isCurrent: index <= currentIndex.value,
+      isActive: index === currentIndex.value,
+    }))
   }
 
   /**
@@ -114,6 +132,8 @@ export const useEditorHistoryStore = defineStore('editor-history', () => {
     redo,
     clearHistory,
     setSavePoint,
+    getHistoryInfo,
+    getHistory,
     setMaxHistorySize,
   }
 })
