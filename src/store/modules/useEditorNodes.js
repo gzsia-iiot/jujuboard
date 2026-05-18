@@ -77,6 +77,11 @@ const calculateNewLayerIndex = (currentIndex, direction, maxIndex) => {
   return actions[direction]?.() ?? currentIndex
 }
 
+/**
+ * 节点领域 store。
+ * 负责节点数据、节点级增删改查，以及对外暴露统一的历史代理入口。
+ * 不负责画布视口、编辑器布局状态和历史栈内部管理细节。
+ */
 export const useEditorNodesStore = defineStore('editor-nodes', () => {
   const nodes = ref([])
 

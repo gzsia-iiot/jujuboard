@@ -10,6 +10,11 @@ import {
   normalizeThemeSettings,
 } from '@/utils/boardDocuments'
 
+/**
+ * 编辑器设置 store。
+ * 负责画布尺寸、缩放、主题、侧边栏和文档元信息这类持久化设置状态。
+ * 不负责节点内容、命令历史，也不直接驱动画布交互流程。
+ */
 export const useEditorSettingsStore = defineStore(
   'editor-settings',
   () => {

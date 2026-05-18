@@ -166,6 +166,12 @@ import RulerOverlay from './components/RulerOverlay.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import { createBoardDocument, saveBoardDocumentToRegistry } from '@/utils/boardDocuments'
 
+/**
+ * 编辑器主装配模块。
+ * 负责把画布、选区、右键菜单、属性面板和工具栏接成完整编辑态。
+ * 不负责封装底层画布控制、节点命令细节或持久化协议实现本身。
+ */
+
 const nodeStore = useEditorNodesStore()
 const {
   addNodeWithHistory,

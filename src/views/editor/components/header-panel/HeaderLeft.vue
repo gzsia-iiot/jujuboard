@@ -33,12 +33,14 @@ import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import {
   createBoardDocument,
+  getBoardDocumentSchema,
   normalizeBoardDocument,
   saveBoardDocumentToRegistry,
 } from '@/utils/boardDocuments'
 
 const editorStore = useEditorNodesStore()
 const settingsStore = useEditorSettingsStore()
+const boardDocumentSchema = getBoardDocumentSchema()
 
 const createCurrentBoardDocument = () => {
   return createBoardDocument({
@@ -74,6 +76,12 @@ const handleImportJSON = (json) => {
   settingsStore.applyBoardDocumentSettings(document)
   editorStore.importNodes(document.nodes)
   saveBoardDocumentToRegistry(document)
+
+  console.info('Imported board document', {
+    schema: boardDocumentSchema.shape,
+    version: boardDocumentSchema.version,
+    screenId: document.meta.screenId,
+  })
 }
 </script>
 

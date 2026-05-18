@@ -1,6 +1,11 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
+/**
+ * 历史记录 store。
+ * 负责命令入栈、撤销重做、保存点和历史元信息。
+ * 不负责具体节点变更逻辑；业务命令由各领域 store 组装后交给这里执行。
+ */
 export const useEditorHistoryStore = defineStore('editor-history', () => {
   // 历史记录栈
   const historyStack = ref([])

@@ -35,13 +35,18 @@ import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
-import { getBoardDocumentFromRegistry, normalizeBoardDocument } from '@/utils/boardDocuments'
+import {
+  getBoardDocumentFromRegistry,
+  getBoardDocumentSchema,
+  normalizeBoardDocument,
+} from '@/utils/boardDocuments'
 import { normalizeVisitedScreenIds } from '@/utils/screenResolver'
 
 const route = useRoute()
 const nodeStore = useEditorNodesStore()
 const settingsStore = useEditorSettingsStore()
 const { nodeList } = storeToRefs(nodeStore)
+const boardDocumentSchema = getBoardDocumentSchema()
 
 const isLoading = ref(false)
 const loadError = ref('')
@@ -125,6 +130,12 @@ const loadPreviewDocument = async () => {
     isLoading.value = false
   }
 }
+
+console.info('Preview expects board document payloads', {
+  schema: boardDocumentSchema.shape,
+  version: boardDocumentSchema.version,
+  sources: ['screenId registry entry', 'documentUrl remote JSON'],
+})
 
 watch(
   () => route.fullPath,

@@ -4,7 +4,8 @@ import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 
 /**
  * 编辑器画布的唯一控制入口。
- * 统一处理视口、网格、缩放、平移以及鼠标/触摸交互。
+ * 负责统一处理视口、网格、缩放、平移和鼠标/触摸交互。
+ * 不负责节点业务命令、选区语义和工具栏 UI 组织。
  */
 export function useCanvas(getStage) {
   const settingsStore = useEditorSettingsStore()

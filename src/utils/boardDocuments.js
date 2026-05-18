@@ -3,6 +3,9 @@ const BOARD_REGISTRY_STORAGE_KEY = 'jujuboard:board-registry:v1'
 const DEFAULT_SCREEN_ID = 'screen-main'
 const DEFAULT_DOCUMENT_TITLE = '未命名画面'
 
+// Current canonical document format used by editor export, local registry persistence,
+// and preview loading.
+
 export const DEFAULT_CANVAS_STATE = {
   width: 1920,
   height: 1080,
@@ -114,10 +117,6 @@ export const createBoardDocument = ({ meta, nodes, canvasState, themeSettings } 
 }
 
 export const normalizeBoardDocument = (rawValue) => {
-  if (Array.isArray(rawValue)) {
-    return createBoardDocument({ nodes: rawValue })
-  }
-
   if (!isPlainObject(rawValue)) {
     return createBoardDocument()
   }
@@ -126,15 +125,17 @@ export const normalizeBoardDocument = (rawValue) => {
 
   return createBoardDocument({
     meta: rawValue.meta,
-    nodes: Array.isArray(rawValue.nodes)
-      ? rawValue.nodes
-      : Array.isArray(rawValue.nodeList)
-        ? rawValue.nodeList
-        : [],
+    nodes: Array.isArray(rawValue.nodes) ? rawValue.nodes : [],
     canvasState: rawValue.canvasState ?? settings.canvasState,
     themeSettings: rawValue.themeSettings ?? settings.themeSettings,
   })
 }
+
+export const getBoardDocumentSchema = () => ({
+  version: BOARD_DOCUMENT_VERSION,
+  shape: 'BoardDocument',
+  fields: ['version', 'meta', 'nodes', 'settings'],
+})
 
 const readRegistryStorage = () => {
   if (typeof window === 'undefined') {

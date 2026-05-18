@@ -1,7 +1,7 @@
 <template>
   <ar-modal v-model:visible="visible" title="文件导入" :footer="false" width="666px">
     <div class="px-4 pb-4">
-      <ar-alert>文件导入将替换当前的内容，如有需要，请先备份。</ar-alert>
+      <ar-alert> 导入将替换当前内容。请使用完整的 board document JSON 文件。 </ar-alert>
       <div class="mt-4 min-h-[110px]">
         <ar-upload
           :custom-request="handleCustomRequest"
@@ -35,7 +35,7 @@ const handleCustomRequest = (options) => {
     try {
       const json = JSON.parse(e.target.result)
       emits('change', json)
-      Message.success('文件导入成功')
+      Message.success('文档导入成功')
       visible.value = false
       onSuccess(json, fileItem)
     } catch (error) {
