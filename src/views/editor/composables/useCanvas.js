@@ -6,7 +6,7 @@ import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
  * 编辑器画布的唯一控制入口。
  * 统一处理视口、网格、缩放、平移以及鼠标/触摸交互。
  */
-export function useCanvas(getStage, getMainLayer) {
+export function useCanvas(getStage) {
   const settingsStore = useEditorSettingsStore()
   const { scale, showCanvasBounds } = storeToRefs(settingsStore)
 

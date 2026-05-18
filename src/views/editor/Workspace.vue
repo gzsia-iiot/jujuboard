@@ -303,7 +303,7 @@ const syncViewportState = () => {
 }
 
 // useCanvas 是当前唯一的画布控制入口，统一处理视口和交互逻辑。
-const canvas = useCanvas(getStage, getMainLayer)
+const canvas = useCanvas(getStage)
 const {
   canvasState,
   interactionState,
