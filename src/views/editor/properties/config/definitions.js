@@ -1,3 +1,5 @@
+import { getBindablePropsForComponent } from '../../../../elements/builtInElements.js'
+
 export const EDITOR_TYPES = {
   NUMBER: 'number',
   TEXT: 'text',
@@ -18,39 +20,77 @@ const iframeSourceOptions = [
   { label: '外部 URL', value: 'url' },
 ]
 
+const PROPERTY_SECTIONS = {
+  BASIC: 'basic',
+  DATA: 'data',
+}
+
+const withSection = (groups, section) => {
+  return groups.map((group) => ({
+    ...group,
+    section,
+  }))
+}
+
+const createDataBindingGroup = () => ({
+  title: '变量绑定',
+  section: PROPERTY_SECTIONS.DATA,
+  items: [],
+})
+
+const hasBindableContent = (node = {}) => {
+  if (!node.component) return false
+
+  if (getBindablePropsForComponent(node.component).length > 0) {
+    return true
+  }
+
+  return Array.isArray(node.dataBinding)
+    ? node.dataBinding.length > 0
+    : Boolean(node.dataBinding && typeof node.dataBinding === 'object')
+}
+
 // 画布属性配置
-export const getCanvasConfig = () => [
-  {
-    title: '画面信息',
-    items: [
-      { label: '画面标题', key: 'documentMeta.title', type: EDITOR_TYPES.TEXT },
-      { label: '画面标识', key: 'documentMeta.screenId', type: EDITOR_TYPES.TEXT },
-    ],
-  },
-  {
-    title: '画布尺寸',
-    items: [
-      { label: '宽度', key: 'canvasState.width', type: EDITOR_TYPES.NUMBER, min: 100 },
-      { label: '高度', key: 'canvasState.height', type: EDITOR_TYPES.NUMBER, min: 100 },
-    ],
-  },
-  {
-    title: '全局样式',
-    items: [
-      { label: '背景颜色', key: 'themeSettings.canvasBackground', type: EDITOR_TYPES.COLOR },
-      { label: '默认填充', key: 'themeSettings.defaultFill', type: EDITOR_TYPES.COLOR },
-      { label: '默认边框', key: 'themeSettings.defaultStroke', type: EDITOR_TYPES.COLOR },
+export const getCanvasConfig = () =>
+  withSection(
+    [
       {
-        label: '默认边框宽度',
-        key: 'themeSettings.defaultStrokeWidth',
-        type: EDITOR_TYPES.NUMBER,
-        min: 0,
+        title: '画面信息',
+        items: [
+          { label: '画面标题', key: 'documentMeta.title', type: EDITOR_TYPES.TEXT },
+          { label: '画面标识', key: 'documentMeta.screenId', type: EDITOR_TYPES.TEXT },
+        ],
       },
-      { label: '显示网格', key: 'canvasState.showGrid', type: EDITOR_TYPES.SWITCH },
-      { label: '显示标尺', key: 'canvasState.showRulers', type: EDITOR_TYPES.SWITCH },
+      {
+        title: '画布尺寸',
+        items: [
+          { label: '宽度', key: 'canvasState.width', type: EDITOR_TYPES.NUMBER, min: 100 },
+          { label: '高度', key: 'canvasState.height', type: EDITOR_TYPES.NUMBER, min: 100 },
+        ],
+      },
+      {
+        title: '全局样式',
+        items: [
+          {
+            label: '背景颜色',
+            key: 'themeSettings.canvasBackground',
+            type: EDITOR_TYPES.COLOR,
+          },
+          { label: '默认填充', key: 'themeSettings.defaultFill', type: EDITOR_TYPES.COLOR },
+          { label: '默认边框', key: 'themeSettings.defaultStroke', type: EDITOR_TYPES.COLOR },
+          {
+            label: '默认边框宽度',
+            key: 'themeSettings.defaultStrokeWidth',
+            type: EDITOR_TYPES.NUMBER,
+            min: 0,
+          },
+          { label: '显示网格', key: 'canvasState.showGrid', type: EDITOR_TYPES.SWITCH },
+          { label: '显示标尺', key: 'canvasState.showRulers', type: EDITOR_TYPES.SWITCH },
+        ],
+      },
     ],
-  },
-]
+    PROPERTY_SECTIONS.BASIC,
+  )
 
 const connectorSizeProps = [
   {
@@ -208,17 +248,6 @@ const variableDisplayProps = [
       },
     ],
   },
-  {
-    title: '变量绑定',
-    items: [
-      { label: '变量标识', key: 'dataBinding.variableKey', type: EDITOR_TYPES.TEXT },
-      { label: 'Broker', key: 'dataBinding.mqttBrokerUrl', type: EDITOR_TYPES.TEXT },
-      { label: 'Topic', key: 'dataBinding.mqttTopic', type: EDITOR_TYPES.TEXT },
-      { label: '用户名', key: 'dataBinding.mqttUsername', type: EDITOR_TYPES.TEXT },
-      { label: '密码', key: 'dataBinding.mqttPassword', type: EDITOR_TYPES.TEXT },
-      { label: '空值占位', key: 'dataBinding.fallbackValue', type: EDITOR_TYPES.TEXT },
-    ],
-  },
 ]
 
 const iframeSourceProps = [
@@ -324,6 +353,12 @@ export const getNodeConfig = (node, options = {}) => {
     if (node.component === 'arc-modal-iframe') {
       config = [...config, ...modalIframeProps]
     }
+  }
+
+  config = withSection(config, PROPERTY_SECTIONS.BASIC)
+
+  if (hasBindableContent(node)) {
+    config = [...config, createDataBindingGroup()]
   }
 
   return config

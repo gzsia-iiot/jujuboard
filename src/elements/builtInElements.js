@@ -1,3 +1,45 @@
+const createBindableProp = (key, label, valueType = 'text') => ({
+  key,
+  label,
+  valueType,
+})
+
+const commonPositionBindings = [
+  createBindableProp('x', 'X 坐标', 'number'),
+  createBindableProp('y', 'Y 坐标', 'number'),
+]
+
+const rectBindableProps = [
+  ...commonPositionBindings,
+  createBindableProp('width', '宽度', 'number'),
+  createBindableProp('height', '高度', 'number'),
+  createBindableProp('fill', '填充颜色', 'color'),
+  createBindableProp('stroke', '描边颜色', 'color'),
+]
+
+const circleBindableProps = [
+  ...commonPositionBindings,
+  createBindableProp('radius', '半径', 'number'),
+  createBindableProp('fill', '填充颜色', 'color'),
+  createBindableProp('stroke', '描边颜色', 'color'),
+]
+
+const lineBindableProps = [
+  ...commonPositionBindings,
+  createBindableProp('width', '宽度', 'number'),
+  createBindableProp('stroke', '线条颜色', 'color'),
+]
+
+const arcTagsBindableProps = [
+  ...commonPositionBindings,
+  createBindableProp('value', '变量值', 'text'),
+  createBindableProp('width', '宽度', 'number'),
+  createBindableProp('height', '高度', 'number'),
+  createBindableProp('fill', '文字颜色', 'color'),
+  createBindableProp('backgroundFill', '背景颜色', 'color'),
+  createBindableProp('stroke', '边框颜色', 'color'),
+]
+
 export const builtInShapeElements = [
   {
     id: 'shape-rect',
@@ -10,6 +52,7 @@ export const builtInShapeElements = [
     stroke: '#f3f3f3',
     strokeWidth: 1,
     cornerRadius: 12,
+    bindableProps: rectBindableProps,
     url: '/icons/rect.svg',
   },
   {
@@ -23,6 +66,7 @@ export const builtInShapeElements = [
     stroke: '#134e4a',
     strokeWidth: 1,
     cornerRadius: 12,
+    bindableProps: rectBindableProps,
     url: '/icons/square.svg',
   },
   {
@@ -34,6 +78,7 @@ export const builtInShapeElements = [
     fill: '#dc2626',
     stroke: '#7f1d1d',
     strokeWidth: 1,
+    bindableProps: circleBindableProps,
     previewType: 'circle',
     url: '/icons/circle.svg',
   },
@@ -48,6 +93,7 @@ export const builtInShapeElements = [
     fill: 'transparent',
     stroke: '#92400e',
     strokeWidth: 1,
+    bindableProps: circleBindableProps,
     previewType: 'star',
     url: '/icons/star.svg',
   },
@@ -62,6 +108,7 @@ export const builtInShapeElements = [
     stroke: '#0f172a',
     strokeWidth: 4,
     lineCap: 'round',
+    bindableProps: lineBindableProps,
     url: '/icons/line.svg',
   },
   {
@@ -77,6 +124,7 @@ export const builtInShapeElements = [
     pointerLength: 18,
     pointerWidth: 18,
     lineCap: 'round',
+    bindableProps: lineBindableProps,
     url: '/icons/arrow-right.svg',
   },
 ]
@@ -99,14 +147,17 @@ export const builtInControllerElements = [
     cornerRadius: 0,
     padding: 12,
     align: 'center',
-    dataBinding: {
-      variableKey: 'demo.variable',
-      mqttBrokerUrl: '',
-      mqttTopic: '',
-      mqttUsername: '',
-      mqttPassword: '',
-      fallbackValue: '--',
-    },
+    bindableProps: arcTagsBindableProps,
+    dataBinding: [
+      {
+        id: 'binding-value',
+        property: 'value',
+        variableId: 'demo.variable',
+        fallbackValue: '--',
+        enabled: true,
+        valueType: 'text',
+      },
+    ],
     url: '/icons/tag.svg',
   },
   {
@@ -152,3 +203,8 @@ export const builtInControllerElements = [
 ]
 
 export const builtInEditorElements = [...builtInShapeElements, ...builtInControllerElements]
+
+export const getBindablePropsForComponent = (component) => {
+  const element = builtInEditorElements.find((item) => item.component === component)
+  return Array.isArray(element?.bindableProps) ? element.bindableProps : []
+}

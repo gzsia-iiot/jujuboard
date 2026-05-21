@@ -76,8 +76,11 @@ const previewLoadState = ref('idle')
 const lastAutoOpenKey = ref('')
 
 const runtimeContext = computed(() => props.config.runtimeContext ?? {})
+const previewRuntime = computed(() => runtimeContext.value.previewRuntime ?? null)
+const openModalNodeIds = computed(() => previewRuntime.value?.session?.openModalNodeIds ?? [])
 const isPreviewMode = computed(() => runtimeContext.value.mode === 'preview')
 const isVisible = computed(() => props.config.properties?.visible ?? true)
+const isRuntimeOpened = computed(() => openModalNodeIds.value.includes(props.config.id))
 const width = computed(() => Math.max(1, Number(props.config.width) || DEFAULT_WIDTH))
 const height = computed(() => Math.max(1, Number(props.config.height) || DEFAULT_HEIGHT))
 const borderRadius = computed(() => {
@@ -141,6 +144,29 @@ watch(
   },
   { immediate: true },
 )
+
+watch(
+  () => [isPreviewMode.value, isRuntimeOpened.value].join('::'),
+  () => {
+    if (!isPreviewMode.value) {
+      modalVisible.value = false
+      return
+    }
+
+    if (isRuntimeOpened.value) {
+      modalVisible.value = true
+    }
+  },
+  { immediate: true },
+)
+
+watch(modalVisible, (nextVisible) => {
+  if (nextVisible || !isRuntimeOpened.value) {
+    return
+  }
+
+  previewRuntime.value?.closeModal?.(props.config.id)
+})
 
 const groupConfig = computed(() => ({
   id: props.config.id,

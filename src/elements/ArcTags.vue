@@ -7,9 +7,7 @@
 </template>
 
 <script setup>
-import { computed, onUnmounted, watch } from 'vue'
-import { useVariableBindingsStore } from '@/store/modules/useVariableBindings'
-import { useRealtimeDataStore } from '@/store/modules/useRealtimeData'
+import { computed } from 'vue'
 
 const DEFAULT_TEMPLATE = '{value}'
 const DEFAULT_FALLBACK_VALUE = '--'
@@ -20,9 +18,6 @@ const props = defineProps({
     required: true,
   },
 })
-
-const variableBindingsStore = useVariableBindingsStore()
-const realtimeDataStore = useRealtimeDataStore()
 
 const normalizeTemplateValue = (value) => {
   if (value == null || value === '') {
@@ -37,21 +32,22 @@ const applyTemplate = (template, value) => {
   return nextTemplate.includes('{value}') ? nextTemplate.replaceAll('{value}', value) : nextTemplate
 }
 
-const bindingConfig = computed(() => props.config.dataBinding ?? null)
-const bindingId = computed(() => `node:${props.config.id}`)
-const currentValue = computed(() => {
-  const variableKey = bindingConfig.value?.variableKey
-  const fallbackValue = bindingConfig.value?.fallbackValue || DEFAULT_FALLBACK_VALUE
+const valueBinding = computed(() => {
+  if (!Array.isArray(props.config.dataBinding)) {
+    return null
+  }
 
-  return realtimeDataStore.getValue(variableKey, fallbackValue)
+  return props.config.dataBinding.find((binding) => binding.property === 'value') ?? null
 })
-const currentError = computed(() => {
-  const variableKey = bindingConfig.value?.variableKey
-  return realtimeDataStore.getError(variableKey)
+
+const currentValue = computed(() => {
+  return (
+    props.config.bindingValues?.value ?? valueBinding.value?.fallbackValue ?? DEFAULT_FALLBACK_VALUE
+  )
 })
 
 const displayText = computed(() => {
-  const baseValue = currentError.value || normalizeTemplateValue(currentValue.value)
+  const baseValue = normalizeTemplateValue(currentValue.value)
   return applyTemplate(props.config.text, baseValue)
 })
 
@@ -116,17 +112,5 @@ const textConfig = computed(() => {
     visible: props.config.properties?.visible ?? true,
     listening: false,
   }
-})
-
-watch(
-  bindingConfig,
-  (value) => {
-    variableBindingsStore.registerBinding(bindingId.value, value)
-  },
-  { deep: true, immediate: true },
-)
-
-onUnmounted(() => {
-  variableBindingsStore.unregisterBinding(bindingId.value)
 })
 </script>

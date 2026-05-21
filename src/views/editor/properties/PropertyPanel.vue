@@ -13,8 +13,15 @@
     </div>
 
     <!-- 属性列表 -->
+    <ar-tabs v-model:active-key="activeSection">
+      <ar-tab-pane
+        v-for="section in availableSections"
+        :key="section.key"
+        :title="section.title"
+      ></ar-tab-pane>
+    </ar-tabs>
     <div class="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
-      <div v-for="(group, index) in currentConfig" :key="index" class="space-y-3">
+      <div v-for="(group, index) in visibleGroups" :key="index" class="space-y-3">
         <!-- 分组标题 -->
         <h4
           class="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2"
@@ -49,18 +56,22 @@
         </div>
       </div>
 
+      <BindingsPanel v-if="showBindingsPanel" :node="selectedNode" />
+      <EventPanel v-if="showEventPanel" :node="selectedNode" />
+      <ActionPanel v-if="showActionPanel" :node="selectedNode" />
+
       <!-- 空状态提示 -->
-      <div v-if="!currentConfig.length" class="text-center text-gray-400 py-8 text-xs">
-        暂无可用属性
+      <div v-if="!hasSectionContent" class="text-center text-gray-400 py-8 text-xs">
+        {{ sectionEmptyMessage }}
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { get, set, cloneDeep } from 'lodash-es'
+import { get, set } from 'lodash-es'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
@@ -71,12 +82,29 @@ import { IconSettings, IconLayers } from '@arco-design/web-vue/es/icon'
 import ColorEditor from './form-item/ColorEditor.vue'
 // 使用 Arco Design 组件
 import { InputNumber, Input, Slider, Switch, Select } from '@arco-design/web-vue'
+import BindingsPanel from './BindingsPanel.vue'
+import EventPanel from './EventPanel.vue'
+import ActionPanel from './ActionPanel.vue'
 
 const nodesStore = useEditorNodesStore()
 const selectionStore = useEditorSelectionStore()
 const settingsStore = useEditorSettingsStore()
 
 const { firstId, isEmpty } = storeToRefs(selectionStore)
+const activeSection = ref('basic')
+
+const availableSections = computed(() => {
+  if (isEmpty.value) {
+    return [{ key: 'basic', title: '基础' }]
+  }
+
+  return [
+    { key: 'basic', title: '基础' },
+    { key: 'data', title: '数据' },
+    { key: 'event', title: '事件' },
+    { key: 'action', title: '动作' },
+  ]
+})
 
 // 当前选中的节点
 const selectedNode = computed(() => {
@@ -96,6 +124,59 @@ const currentConfig = computed(() => {
     return getCanvasConfig()
   }
   return getNodeConfig(selectedNode.value)
+})
+
+const visibleGroups = computed(() => {
+  return currentConfig.value.filter((group) => group.section === activeSection.value)
+})
+
+const showBindingsPanel = computed(() => {
+  return activeSection.value === 'data' && Boolean(selectedNode.value)
+})
+
+const showEventPanel = computed(() => {
+  return activeSection.value === 'event' && Boolean(selectedNode.value)
+})
+
+const showActionPanel = computed(() => {
+  return activeSection.value === 'action' && Boolean(selectedNode.value)
+})
+
+const hasSectionContent = computed(() => {
+  return (
+    visibleGroups.value.length > 0 ||
+    showBindingsPanel.value ||
+    showEventPanel.value ||
+    showActionPanel.value
+  )
+})
+
+const sectionEmptyMessage = computed(() => {
+  if (activeSection.value === 'data') {
+    return '当前元素暂不支持数据配置'
+  }
+
+  if (activeSection.value === 'event') {
+    return '事件配置即将开放'
+  }
+
+  if (activeSection.value === 'action') {
+    return '动作配置即将开放'
+  }
+
+  return '暂无可用属性'
+})
+
+watch([firstId, isEmpty], () => {
+  activeSection.value = 'basic'
+})
+
+watch(availableSections, (sections) => {
+  if (sections.some((section) => section.key === activeSection.value)) {
+    return
+  }
+
+  activeSection.value = sections[0]?.key || 'basic'
 })
 
 // 组件映射

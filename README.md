@@ -48,7 +48,7 @@ pnpm gen-elements
 
 - `src/views/editor/`：编辑器主界面、画布、工具栏、属性面板、命令系统。
 - `src/views/preview/`：画面预览态加载与渲染。
-- `src/store/modules/`：节点、设置、历史、选区、变量绑定、实时数据等 store。
+- `src/store/modules/`：节点、设置、历史、选区、运行时数据等 store。
 - `src/elements/`：内置图元与业务元素组件，例如图形、文本、iframe、标签。
 - `src/utils/boardDocuments.js`：文档协议、registry 读写和文档归一化。
 - `docs/`：阶段计划和局部设计说明。
@@ -86,13 +86,15 @@ pnpm gen-elements
 - 历史记录：撤销、重做、保存点、命令合并。
 - 文档链路：导出、导入、本地 registry 持久化、预览加载。
 - 预览运行时：按 `screenId` 切换画面，支持 iframe 画面跳转上下文。
-- 变量绑定雏形：`ArcTags` 可消费变量绑定与实时数据 store。
+- 变量展示雏形：`ArcTags` 可按 `dataBinding.variableKey` 从运行时数据 store 读取最新值。
 
 ## 当前明确边界
 
 - 没有独立的历史面板 UI。
 - 没有正式测试体系，当前主要依赖手工回归和构建验证。
-- 变量运行时仍是 `useVariableBindings.js` + `useRealtimeData.js` 双 store 方案，尚未收敛到统一运行时层。
+- 变量运行时当前收敛为单一 `useRealtimeData.js` store，只负责保存 `variableKey -> latestValue`。
+- 节点侧只保留 `dataBinding.variableKey` 和可选 `fallbackValue`，不再从节点结构进入 transport 配置。
+- 编辑态与预览态的元素渲染会共享同一套 `runtimeContext` 组装逻辑，但值来源接入仍是后续阶段工作。
 - 快捷键配置虽然在设置 store 中有定义，但实际解析仍有部分硬编码路径。
 - 预览态会复用持久化设置 store，编辑态与预览态的状态隔离还不彻底。
 
@@ -129,8 +131,8 @@ pnpm gen-elements
 ### 4. 编辑态与预览态边界
 
 - 预览态不应直接引入新的编辑器交互逻辑。
-- 预览页允许复用文档协议和元素渲染能力，但不应把新的运行时行为写回编辑器持久化状态。
-- 如果必须共享 store，优先共享只读数据或归一化后的文档数据，避免让预览逻辑污染编辑态设置。
+- 预览页允许复用文档协议、元素渲染能力和共享的 `runtimeContext` 组装逻辑，但不应把运行时行为写回编辑器持久化状态。
+- 如果必须共享 store，优先共享只读数据、运行时缓存或归一化后的文档数据，避免让预览逻辑污染编辑态设置。
 
 ### 5. 状态归属规则
 
@@ -138,7 +140,9 @@ pnpm gen-elements
 - 节点内容和节点级历史代理归 `useEditorNodesStore()`。
 - 命令栈、撤销重做、保存点归 `useEditorHistoryStore()`。
 - 选区语义归 `useEditorSelectionStore()`。
-- 变量绑定和实时数据能力目前分别在 `useVariableBindings.js` 与 `useRealtimeData.js`，在正式收敛前不要再新增第三套运行时入口。
+- 运行时数据能力统一归 `useRealtimeDataStore()`，职责只限于保存和读取最新值。
+- editor / preview 的运行时上下文拼装统一归 `src/utils/runtimeContext.js`。
+- 真实 transport 接入仍未进入主模型；新增数据接入时，不要把 broker、topic 一类字段重新写回节点结构。
 
 ### 6. 废弃代码处理
 

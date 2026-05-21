@@ -19,6 +19,7 @@ const DEFAULT_NODE_PROPS = {
   scaleX: 1,
   scaleY: 1,
   properties: { visible: true },
+  events: [],
   actions: [],
   animates: [],
 }

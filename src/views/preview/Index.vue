@@ -21,6 +21,7 @@
               :is="item.component"
               :key="item.id"
               :config="getNodeRenderConfig(item)"
+              @click="handleNodeClick(item)"
             ></component>
           </konva-layer>
         </konva-stage>
@@ -32,18 +33,23 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
+import { useRealtimeDataStore } from '@/store/modules/useRealtimeData'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import {
   getBoardDocumentFromRegistry,
   getBoardDocumentSchema,
   normalizeBoardDocument,
 } from '@/utils/boardDocuments'
+import { createNodeRenderConfig, createRuntimeContext } from '@/utils/runtimeContext'
 import { normalizeVisitedScreenIds } from '@/utils/screenResolver'
+import { createPreviewRuntime } from './usePreviewRuntime.js'
 
 const route = useRoute()
+const router = useRouter()
 const nodeStore = useEditorNodesStore()
+const realtimeDataStore = useRealtimeDataStore()
 const settingsStore = useEditorSettingsStore()
 const { nodeList } = storeToRefs(nodeStore)
 const boardDocumentSchema = getBoardDocumentSchema()
@@ -52,19 +58,58 @@ const isLoading = ref(false)
 const loadError = ref('')
 const currentDocument = ref(normalizeBoardDocument())
 
+const previewCommandGateway = {
+  execute: async ({ topic, payload }) => {
+    console.info('Preview command dispatched', {
+      screenId: currentDocument.value.meta.screenId,
+      topic,
+      payload,
+    })
+
+    return {
+      ok: true,
+      message: 'mock command sent',
+    }
+  },
+}
+
+const previewRuntime = createPreviewRuntime({
+  navigateToScreen: (screenId) => {
+    const nextVisitedScreens = [
+      ...normalizeVisitedScreenIds(route.query.visitedScreens),
+      currentDocument.value.meta.screenId,
+    ]
+
+    router.push({
+      query: {
+        screenId,
+        visitedScreens: nextVisitedScreens,
+      },
+    })
+  },
+  commandGateway: previewCommandGateway,
+})
+
 const stageConfig = computed(() => ({
   width: settingsStore.canvasState.width,
   height: settingsStore.canvasState.height,
 }))
 
-const runtimeContext = computed(() => ({
-  mode: 'preview',
-  screenId: currentDocument.value.meta.screenId,
-  visitedScreenIds: [
-    ...normalizeVisitedScreenIds(route.query.visitedScreens),
-    currentDocument.value.meta.screenId,
-  ].filter(Boolean),
-}))
+const runtimeContext = computed(() =>
+  createRuntimeContext({
+    mode: 'preview',
+    screenId: currentDocument.value.meta.screenId,
+    visitedScreenIds: [
+      ...normalizeVisitedScreenIds(route.query.visitedScreens),
+      currentDocument.value.meta.screenId,
+    ],
+    previewRuntime: {
+      session: previewRuntime.session,
+      openModal: previewRuntime.openModal,
+      closeModal: previewRuntime.closeModal,
+    },
+  }),
+)
 
 const stageShellStyle = computed(() => ({
   width: `${settingsStore.canvasState.width}px`,
@@ -75,11 +120,18 @@ const canvasBackgroundStyle = computed(() => ({
   background: settingsStore.themeSettings.canvasBackground || '#ffffff',
 }))
 
-const getNodeRenderConfig = (node) => ({
-  ...node,
-  draggable: false,
-  runtimeContext: runtimeContext.value,
-})
+const getNodeRenderConfig = (node) =>
+  createNodeRenderConfig(node, runtimeContext.value, false, realtimeDataStore.values)
+
+const handleNodeClick = async (node) => {
+  await previewRuntime.dispatchNodeTrigger(node, 'click')
+}
+
+const dispatchScreenEnterEvents = async () => {
+  for (const node of nodeList.value) {
+    await previewRuntime.dispatchNodeTrigger(node, 'screen-enter')
+  }
+}
 
 const loadBoardDocumentFromUrl = async (documentUrl) => {
   const response = await fetch(documentUrl)
@@ -122,6 +174,7 @@ const loadPreviewDocument = async () => {
     currentDocument.value = document
     settingsStore.applyBoardDocumentSettings(document)
     nodeStore.importNodes(document.nodes)
+    await dispatchScreenEnterEvents()
   } catch (error) {
     currentDocument.value = normalizeBoardDocument()
     nodeStore.clearAllNodes()

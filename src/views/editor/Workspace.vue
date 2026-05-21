@@ -158,6 +158,7 @@ import PropertyPanel from './properties/PropertyPanel.vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
+import { useRealtimeDataStore } from '@/store/modules/useRealtimeData'
 import { useEditorShortcuts } from './composables/useEditorShortcuts'
 import { useCanvas } from './composables/useCanvas.js'
 import Transformer from './components/Transformer.vue'
@@ -165,6 +166,7 @@ import ToolBar from './components/header-panel/ToolBar.vue'
 import RulerOverlay from './components/RulerOverlay.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import { createBoardDocument, saveBoardDocumentToRegistry } from '@/utils/boardDocuments'
+import { createNodeRenderConfig, createRuntimeContext } from '@/utils/runtimeContext'
 
 /**
  * 编辑器主装配模块。
@@ -173,6 +175,7 @@ import { createBoardDocument, saveBoardDocumentToRegistry } from '@/utils/boardD
  */
 
 const nodeStore = useEditorNodesStore()
+const realtimeDataStore = useRealtimeDataStore()
 const {
   addNodeWithHistory,
   updateNodeWithHistory,
@@ -242,11 +245,13 @@ const canvasSettingVisible = computed({
   set: (value) => settingsStore.toggleCanvasSettings(),
 })
 
-const currentRuntimeContext = computed(() => ({
-  mode: 'editor',
-  screenId: documentMeta.value.screenId,
-  visitedScreenIds: [documentMeta.value.screenId].filter(Boolean),
-}))
+const currentRuntimeContext = computed(() =>
+  createRuntimeContext({
+    mode: 'editor',
+    screenId: documentMeta.value.screenId,
+    visitedScreenIds: [documentMeta.value.screenId],
+  }),
+)
 const hasSelection = computed(() => selectedIds.value.length > 0)
 const hasSingleSelection = computed(() => selectedIds.value.length === 1)
 
@@ -821,11 +826,12 @@ const isNodeDraggable = computed(() => {
 })
 
 const getNodeRenderConfig = (node) => {
-  return {
-    ...node,
-    draggable: isNodeDraggable.value,
-    runtimeContext: currentRuntimeContext.value,
-  }
+  return createNodeRenderConfig(
+    node,
+    currentRuntimeContext.value,
+    isNodeDraggable.value,
+    realtimeDataStore.values,
+  )
 }
 
 const getNodeCanvasSize = (node) => {
