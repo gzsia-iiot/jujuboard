@@ -50,6 +50,10 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
+  editorState: {
+    type: Object,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['action'])
@@ -59,32 +63,62 @@ const menuRef = ref(null)
 const position = ref({ x: 0, y: 0 })
 
 const hasSelection = computed(() => props.selectionCount > 0)
-const hasSingleSelection = computed(() => props.selectionCount === 1)
 
 const items = computed(() => {
   if (hasSelection.value) {
     return [
       { key: 'pan-selection', label: '定位到选中' },
       { key: 'zoom-selection', label: '适配到选中', separator: true },
+      { key: 'copy', label: '复制', shortcut: 'Cmd/Ctrl+C' },
+      { key: 'paste', label: '粘贴', shortcut: 'Cmd/Ctrl+V' },
       {
         key: 'duplicate',
-        label: '复制元素',
+        label: props.editorState?.duplicateLabel || '重复',
         shortcut: 'Cmd/Ctrl+D',
-        disabled: !hasSingleSelection.value,
       },
-      { key: 'layer-up', label: '上移一层', disabled: !hasSingleSelection.value },
-      { key: 'layer-down', label: '下移一层', disabled: !hasSingleSelection.value },
-      { key: 'layer-top', label: '置于顶层', disabled: !hasSingleSelection.value },
+      { key: 'select-all', label: '全选', shortcut: 'Cmd/Ctrl+A' },
+      {
+        key: 'toggle-lock',
+        label: props.editorState?.lockLabel || '锁定 / 解锁',
+        shortcut: 'Cmd/Ctrl+L',
+      },
+      {
+        key: 'group',
+        label: props.editorState?.groupLabel || '编组',
+        shortcut: 'Cmd/Ctrl+G',
+        disabled: !props.editorState?.canGroup,
+      },
+      {
+        key: 'ungroup',
+        label: props.editorState?.ungroupLabel || '取消编组',
+        shortcut: 'Cmd/Ctrl+Shift+G',
+        disabled: !props.editorState?.canUngroup,
+      },
+      {
+        key: 'layer-up',
+        label: props.editorState?.layerUpLabel || '上移一层',
+        shortcut: 'Cmd/Ctrl+]',
+      },
+      {
+        key: 'layer-down',
+        label: props.editorState?.layerDownLabel || '下移一层',
+        shortcut: 'Cmd/Ctrl+[',
+      },
+      {
+        key: 'layer-top',
+        label: props.editorState?.layerTopLabel || '置于顶层',
+        shortcut: 'Cmd/Ctrl+Shift+]',
+      },
       {
         key: 'layer-bottom',
-        label: '置于底层',
-        disabled: !hasSingleSelection.value,
+        label: props.editorState?.layerBottomLabel || '置于底层',
+        shortcut: 'Cmd/Ctrl+Shift+[',
         separator: true,
       },
       { key: 'clear-selection', label: '取消选择' },
       {
         key: 'delete',
-        label: '删除元素',
+        label: props.editorState?.deleteLabel || '删除元素',
         shortcut: 'Delete',
         danger: true,
       },
@@ -93,6 +127,9 @@ const items = computed(() => {
 
   return [
     { key: 'zoom-fit', label: '适合窗口' },
+    { key: 'zoom-selection', label: '适配到选中' },
+    { key: 'select-all', label: '全选' },
+    { key: 'paste', label: '粘贴', shortcut: 'Cmd/Ctrl+V' },
     { key: 'zoom-actual', label: '实际大小' },
     { key: 'canvas-top-left', label: '移动到左上角' },
     { key: 'center-canvas', label: '居中画布' },

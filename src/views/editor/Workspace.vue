@@ -8,6 +8,8 @@
           :getStage="getStage"
           :getMainLayer="getMainLayer"
           :canvasControls="canvasControls"
+          :editorActions="editorActions"
+          :editorState="editorActionState"
         ></ToolBar>
         <div class="w-[200px]"></div>
       </div>
@@ -134,6 +136,7 @@
             :x="contextMenu.x"
             :y="contextMenu.y"
             :selection-count="selectedIds.length"
+            :editor-state="editorActionState"
             @action="handleContextMenuAction"
           />
         </div>
@@ -165,8 +168,10 @@ import Transformer from './components/Transformer.vue'
 import ToolBar from './components/header-panel/ToolBar.vue'
 import RulerOverlay from './components/RulerOverlay.vue'
 import ContextMenu from './components/ContextMenu.vue'
+import { getUUID } from '@/utils'
 import { createBoardDocument, saveBoardDocumentToRegistry } from '@/utils/boardDocuments'
 import { createNodeRenderConfig, createRuntimeContext } from '@/utils/runtimeContext'
+import { cloneNodeSnapshot } from './utils/cloneNodeSnapshot'
 
 /**
  * 编辑器主装配模块。
@@ -180,7 +185,6 @@ const {
   addNodeWithHistory,
   updateNodeWithHistory,
   removeNodesWithHistory,
-  duplicateNodeWithHistory,
   changeNodeLayerWithHistory,
   findNode,
 } = nodeStore
@@ -201,6 +205,11 @@ const {
 const isReady = ref(false)
 const isDragOver = ref(false)
 const isNodeDragging = ref(false)
+const clipboardState = ref({
+  nodes: [],
+  pasteCount: 0,
+})
+const selectionMode = ref('expanded')
 const canvasContainer = ref(null)
 const stageViewport = ref(null)
 const RULER_SIZE = 24
@@ -254,6 +263,121 @@ const currentRuntimeContext = computed(() =>
 )
 const hasSelection = computed(() => selectedIds.value.length > 0)
 const hasSingleSelection = computed(() => selectedIds.value.length === 1)
+const hasClipboard = computed(() => clipboardState.value.nodes.length > 0)
+
+const cloneNodeData = (node) => cloneNodeSnapshot(node)
+
+const getNodeRecordById = (id) => nodeList.value.find((node) => node.id === id) ?? null
+
+const getExpandedNodeIds = (ids = []) => {
+  const normalizedIds = [...new Set(ids.filter(Boolean))]
+  if (!normalizedIds.length) return []
+
+  const groupIds = normalizedIds
+    .map((id) => getNodeRecordById(id)?.groupId)
+    .filter((groupId) => typeof groupId === 'string' && groupId)
+
+  if (!groupIds.length) {
+    return normalizedIds
+  }
+
+  return nodeList.value
+    .filter((node) => normalizedIds.includes(node.id) || groupIds.includes(node.groupId))
+    .map((node) => node.id)
+}
+
+const isDirectSelectionMode = () => selectionMode.value === 'direct'
+
+const resolveSelectionIds = (ids = [], options = {}) => {
+  const normalizedIds = [...new Set(ids.filter(Boolean))]
+  if (!normalizedIds.length) return []
+
+  if (options.direct ?? isDirectSelectionMode()) {
+    return normalizedIds
+  }
+
+  return getExpandedNodeIds(normalizedIds)
+}
+
+const sortNodeIdsByLayer = (ids = [], order = 'asc') => {
+  const indexMap = new Map(nodeList.value.map((node, index) => [node.id, index]))
+
+  return [...new Set(ids.filter((id) => indexMap.has(id)))].sort((left, right) => {
+    const delta = indexMap.get(left) - indexMap.get(right)
+    return order === 'desc' ? -delta : delta
+  })
+}
+
+const setSelectedNodeIds = (ids = [], options = {}) => {
+  const direct = Boolean(options.direct)
+  const nextSelectedIds = resolveSelectionIds(ids, { direct })
+
+  selectionMode.value = direct ? 'direct' : 'expanded'
+  selectionStore.setSelectedIds(nextSelectedIds)
+}
+
+const getSelectionNodeIds = () => sortNodeIdsByLayer(resolveSelectionIds(selectedIds.value))
+
+const getSelectedNodeRecords = () => {
+  return getSelectionNodeIds()
+    .map((id) => findNode(id))
+    .filter(Boolean)
+}
+
+const selectionPresentation = computed(() => {
+  const selectedNodes = getSelectedNodeRecords()
+  const selectionCount = selectedNodes.length
+  const groupIds = [...new Set(selectedNodes.map((node) => node.groupId).filter(Boolean))]
+  const hasGroupedNodes = groupIds.length > 0
+  const isDirectGroupSelection = isDirectSelectionMode() && hasGroupedNodes
+  const isExpandedGroupSelection =
+    !isDirectSelectionMode() &&
+    hasGroupedNodes &&
+    selectedNodes.every(
+      (node) => typeof node.groupId === 'string' && groupIds.includes(node.groupId),
+    )
+
+  if (isExpandedGroupSelection) {
+    return {
+      visible: true,
+      kind: 'group',
+      badge: groupIds.length === 1 ? '整组已选中' : `已选 ${groupIds.length} 个编组`,
+      hint: '按 Alt/Option 点击可选择组内元素',
+      selectionScope: 'group',
+    }
+  }
+
+  if (isDirectGroupSelection) {
+    return {
+      visible: true,
+      kind: 'group-items',
+      badge: selectionCount === 1 ? '组内元素' : `组内元素 x${selectionCount}`,
+      hint: '当前只操作组内元素',
+      selectionScope: 'group-items',
+    }
+  }
+
+  if (selectionCount > 0) {
+    return {
+      visible: true,
+      kind: 'elements',
+      badge: selectionCount === 1 ? '单个元素' : `已选 ${selectionCount} 个元素`,
+      hint: hasGroupedNodes ? '当前操作范围只限选中元素' : '当前操作范围只限选中元素',
+      selectionScope: 'elements',
+    }
+  }
+
+  return {
+    visible: false,
+    kind: 'elements',
+    badge: '',
+    hint: '',
+    selectionScope: 'none',
+  }
+})
+
+const canGroupSelection = computed(() => getSelectedNodeRecords().length > 1)
+const canUngroupSelection = computed(() => selectionPresentation.value.selectionScope === 'group')
 
 const buildCurrentBoardDocument = () => {
   return createBoardDocument({
@@ -489,13 +613,27 @@ const handleNodeClick = (event) => {
   event.cancelBubble = true // 阻止事件冒泡
 
   const nodeId = getEventNodeId(event)
+  const isDirectSelection = Boolean(event.evt?.altKey)
 
   if (!nodeId) return
 
   if (event.evt?.shiftKey || event.evt?.metaKey || event.evt?.ctrlKey) {
-    selectionStore.toggle(nodeId)
+    const groupedIds = resolveSelectionIds([nodeId], { direct: isDirectSelection })
+    const nextSelectedIds = new Set(selectedIds.value)
+    const shouldSelect = !groupedIds.every((id) => nextSelectedIds.has(id))
+
+    groupedIds.forEach((id) => {
+      if (shouldSelect) {
+        nextSelectedIds.add(id)
+      } else {
+        nextSelectedIds.delete(id)
+      }
+    })
+
+    selectionMode.value = isDirectSelection ? 'direct' : 'expanded'
+    selectionStore.setSelectedIds([...nextSelectedIds])
   } else {
-    selectionStore.select(nodeId)
+    setSelectedNodeIds([nodeId], { direct: isDirectSelection })
   }
 }
 
@@ -511,6 +649,7 @@ const handleStageClick = (event) => {
     event.target === getMainLayer() ||
     event.target === getUILayer()
   ) {
+    selectionMode.value = 'expanded'
     selectionStore.clear()
   }
 }
@@ -585,11 +724,11 @@ const applyMarqueeSelection = () => {
     .map((item) => item.id)
 
   if (selectionBox.value.additive) {
-    selectionStore.setSelectedIds([...selectedIds.value, ...hitIds])
+    setSelectedNodeIds([...selectedIds.value, ...hitIds])
     return
   }
 
-  selectionStore.setSelectedIds(hitIds)
+  setSelectedNodeIds(hitIds)
 }
 
 const handleDocumentMouseMove = (event) => {
@@ -643,7 +782,9 @@ const getSelectedNodes = () => {
   const mainLayer = getMainLayer()
   if (!mainLayer) return []
 
-  return selectedIds.value.map((id) => mainLayer.findOne(`#${id}`)).filter(Boolean)
+  return getSelectionNodeIds()
+    .map((id) => mainLayer.findOne(`#${id}`))
+    .filter(Boolean)
 }
 
 const getNodeCanvasBounds = (node) => {
@@ -736,28 +877,216 @@ const resolveNodeIdFromKonvaTarget = (target) => {
 }
 
 const applyDeleteSelection = () => {
-  if (!hasSelection.value) return false
+  const targetIds = getSelectionNodeIds()
+  if (!targetIds.length) return false
 
-  removeNodesWithHistory(selectedIds.value)
+  removeNodesWithHistory(targetIds)
   selectionStore.clear()
   return true
 }
 
 const applyDuplicateSelection = () => {
-  if (!hasSingleSelection.value) return false
+  const targetNodes = getSelectedNodeRecords()
+  if (!targetNodes.length) return false
 
-  const newNodeId = duplicateNodeWithHistory(selectedIds.value[0])
-  if (!newNodeId) return false
+  const groupIdMap = new Map()
+  const duplicatedNodes = targetNodes.map((node) => {
+    if (node.groupId && !groupIdMap.has(node.groupId)) {
+      groupIdMap.set(node.groupId, getUUID())
+    }
 
-  selectionStore.select(newNodeId)
+    return {
+      ...cloneNodeData(node),
+      id: getUUID(),
+      x: (Number.isFinite(node.x) ? node.x : 0) + 20,
+      y: (Number.isFinite(node.y) ? node.y : 0) + 20,
+      groupId: node.groupId ? groupIdMap.get(node.groupId) : undefined,
+      name: node.name ? `${node.name} Copy` : node.name,
+    }
+  })
+
+  const newNodeIds = nodeStore.restoreNodesWithHistory(duplicatedNodes)
+  if (!newNodeIds.length) return false
+
+  clipboardState.value.pasteCount = 0
+  setSelectedNodeIds(newNodeIds)
   return true
 }
 
 const applyLayerChange = (direction) => {
-  if (!hasSingleSelection.value) return false
+  const targetIds = getSelectionNodeIds()
+  if (!targetIds.length) return false
 
-  changeNodeLayerWithHistory(selectedIds.value[0], direction)
+  const orderedIds =
+    direction === 'up' ? sortNodeIdsByLayer(targetIds, 'desc') : sortNodeIdsByLayer(targetIds)
+
+  orderedIds.forEach((id) => {
+    changeNodeLayerWithHistory(id, direction)
+  })
+
   return true
+}
+
+const copySelection = () => {
+  const targetNodes = getSelectedNodeRecords()
+  if (!targetNodes.length) return false
+
+  clipboardState.value = {
+    nodes: targetNodes.map((node) => cloneNodeData(node)),
+    pasteCount: 0,
+  }
+
+  return true
+}
+
+const pasteSelection = () => {
+  if (!clipboardState.value.nodes.length) return false
+
+  const nextPasteCount = clipboardState.value.pasteCount + 1
+  const offset = nextPasteCount * 24
+  const groupIdMap = new Map()
+  const pastedNodes = clipboardState.value.nodes.map((node) => {
+    if (node.groupId && !groupIdMap.has(node.groupId)) {
+      groupIdMap.set(node.groupId, getUUID())
+    }
+
+    const clonedNode = cloneNodeData(node)
+
+    return {
+      ...clonedNode,
+      id: getUUID(),
+      x: (Number.isFinite(clonedNode.x) ? clonedNode.x : 0) + offset,
+      y: (Number.isFinite(clonedNode.y) ? clonedNode.y : 0) + offset,
+      groupId: clonedNode.groupId ? groupIdMap.get(clonedNode.groupId) : undefined,
+    }
+  })
+
+  const newNodeIds = nodeStore.restoreNodesWithHistory(pastedNodes)
+  if (!newNodeIds.length) return false
+
+  clipboardState.value.pasteCount = nextPasteCount
+  setSelectedNodeIds(newNodeIds)
+  return true
+}
+
+const selectAllNodes = () => {
+  if (!nodeList.value.length) return false
+
+  setSelectedNodeIds(nodeList.value.map((node) => node.id))
+  return true
+}
+
+const toggleLockSelection = () => {
+  const targetNodes = getSelectedNodeRecords()
+  if (!targetNodes.length) return false
+
+  const shouldLock = targetNodes.some((node) => !node.locked)
+  nodeStore.updateNodesWithHistory(
+    targetNodes.map((node) => ({
+      id: node.id,
+      newProps: { locked: shouldLock },
+    })),
+  )
+  return true
+}
+
+const groupSelection = () => {
+  const targetNodes = getSelectedNodeRecords()
+  if (targetNodes.length < 2) return false
+
+  const groupId = getUUID()
+  nodeStore.updateNodesWithHistory(
+    targetNodes.map((node) => ({
+      id: node.id,
+      newProps: { groupId },
+    })),
+  )
+  setSelectedNodeIds(targetNodes.map((node) => node.id))
+  return true
+}
+
+const ungroupSelection = () => {
+  const targetNodes = getSelectedNodeRecords()
+  const targetGroupIds = [...new Set(targetNodes.map((node) => node.groupId).filter(Boolean))]
+  if (!targetGroupIds.length) return false
+
+  const ungroupTargets = nodeList.value.filter((node) => targetGroupIds.includes(node.groupId))
+  nodeStore.updateNodesWithHistory(
+    ungroupTargets.map((node) => ({
+      id: node.id,
+      newProps: { groupId: undefined },
+    })),
+  )
+  setSelectedNodeIds(ungroupTargets.map((node) => node.id))
+  return true
+}
+
+const saveDocument = () => {
+  nodeStore.setSavePoint()
+  saveBoardDocumentToRegistry(buildCurrentBoardDocument())
+  return true
+}
+
+const editorActionState = computed(() => ({
+  hasSelection: hasSelection.value,
+  hasClipboard: hasClipboard.value,
+  canGroup: canGroupSelection.value,
+  canUngroup: canUngroupSelection.value,
+  selectionBadge: selectionPresentation.value.badge,
+  selectionHint: selectionPresentation.value.hint,
+  selectionScope: selectionPresentation.value.selectionScope,
+  isExpandedGroupSelection: selectionPresentation.value.selectionScope === 'group',
+  isDirectGroupSelection: selectionPresentation.value.selectionScope === 'group-items',
+  duplicateLabel:
+    selectionPresentation.value.selectionScope === 'group'
+      ? '重复整组'
+      : selectionPresentation.value.selectionScope === 'group-items'
+        ? '重复组内元素'
+        : '重复元素',
+  lockLabel:
+    selectionPresentation.value.selectionScope === 'group'
+      ? '锁定 / 解锁整组'
+      : selectionPresentation.value.selectionScope === 'group-items'
+        ? '锁定 / 解锁组内元素'
+        : '锁定 / 解锁元素',
+  groupLabel: '编组',
+  ungroupLabel:
+    selectionPresentation.value.selectionScope === 'group' ? '取消编组' : '取消编组（需整组选中）',
+  deleteLabel:
+    selectionPresentation.value.selectionScope === 'group'
+      ? '删除整组'
+      : selectionPresentation.value.selectionScope === 'group-items'
+        ? '删除组内元素'
+        : '删除元素',
+  layerUpLabel:
+    selectionPresentation.value.selectionScope === 'group' ? '整组上移一层' : '上移一层',
+  layerDownLabel:
+    selectionPresentation.value.selectionScope === 'group' ? '整组下移一层' : '下移一层',
+  layerTopLabel:
+    selectionPresentation.value.selectionScope === 'group' ? '整组置于顶层' : '置于顶层',
+  layerBottomLabel:
+    selectionPresentation.value.selectionScope === 'group' ? '整组置于底层' : '置于底层',
+}))
+
+const editorActions = {
+  undo: () => nodeStore.undo(),
+  redo: () => nodeStore.redo(),
+  save: saveDocument,
+  copySelection,
+  pasteSelection,
+  duplicateSelection: applyDuplicateSelection,
+  deleteSelection: applyDeleteSelection,
+  selectAll: selectAllNodes,
+  toggleLockSelection,
+  groupSelection,
+  ungroupSelection,
+  moveSelectionForward: () => applyLayerChange('up'),
+  moveSelectionBackward: () => applyLayerChange('down'),
+  bringSelectionToFront: () => applyLayerChange('top'),
+  sendSelectionToBack: () => applyLayerChange('bottom'),
+  zoomToSelection,
+  panToSelection,
+  zoomToFit: canvasControls.zoomToFit,
 }
 
 const handleContextMenuAction = (actionKey) => {
@@ -770,8 +1099,26 @@ const handleContextMenuAction = (actionKey) => {
     case 'zoom-selection':
       zoomToSelection()
       break
+    case 'copy':
+      copySelection()
+      break
+    case 'paste':
+      pasteSelection()
+      break
     case 'duplicate':
       applyDuplicateSelection()
+      break
+    case 'select-all':
+      selectAllNodes()
+      break
+    case 'toggle-lock':
+      toggleLockSelection()
+      break
+    case 'group':
+      groupSelection()
+      break
+    case 'ungroup':
+      ungroupSelection()
       break
     case 'layer-up':
       applyLayerChange('up')
@@ -810,6 +1157,21 @@ const handleContextMenuAction = (actionKey) => {
 
 // 使用快捷键处理
 useEditorShortcuts({
+  undo: editorActions.undo,
+  redo: editorActions.redo,
+  save: editorActions.save,
+  copySelection,
+  pasteSelection,
+  duplicateSelection: applyDuplicateSelection,
+  deleteSelection: applyDeleteSelection,
+  selectAll: selectAllNodes,
+  toggleLockSelection,
+  groupSelection,
+  ungroupSelection,
+  moveSelectionForward: editorActions.moveSelectionForward,
+  moveSelectionBackward: editorActions.moveSelectionBackward,
+  bringSelectionToFront: editorActions.bringSelectionToFront,
+  sendSelectionToBack: editorActions.sendSelectionToBack,
   zoomToSelection,
   panToSelection,
   zoomToFit: canvasControls.zoomToFit,
@@ -829,7 +1191,7 @@ const getNodeRenderConfig = (node) => {
   return createNodeRenderConfig(
     node,
     currentRuntimeContext.value,
-    isNodeDraggable.value,
+    isNodeDraggable.value && !node.locked,
     realtimeDataStore.values,
   )
 }
@@ -920,12 +1282,15 @@ const updateMultiDrag = (leadNode) => {
 const finishMultiDrag = () => {
   if (!multiDragState.value.active) return
 
-  getSelectedNodes().forEach((node) => {
-    updateNodeWithHistory(node.id(), {
+  const updates = getSelectedNodes().map((node) => ({
+    id: node.id(),
+    newProps: {
       x: node.x(),
       y: node.y(),
-    })
-  })
+    },
+  }))
+
+  nodeStore.updateNodesWithHistory(updates)
 
   multiDragState.value = {
     active: false,
@@ -964,7 +1329,7 @@ const openContextMenu = (event, targetNodeId = '') => {
   if (!event) return
 
   if (targetNodeId && !selectionStore.isSelected(targetNodeId)) {
-    selectionStore.select(targetNodeId)
+    setSelectedNodeIds([targetNodeId])
   }
 
   contextMenu.value = {

@@ -5,9 +5,11 @@ import { useEditorHistoryStore } from '@/store/modules/useEditorHistory'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import {
   AddNodeCommand,
+  RestoreNodesCommand,
   RemoveNodeCommand,
   RemoveNodesCommand,
   UpdateNodeCommand,
+  UpdateNodesCommand,
   DuplicateNodeCommand,
   ChangeNodeLayerCommand,
 } from '@/views/editor/commands/NodeCommands'
@@ -227,6 +229,28 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     historyStore.executeCommand(command)
   }
 
+  const updateNodesWithHistory = (updates = []) => {
+    const validUpdates = updates.filter((item) => item?.id && item?.newProps)
+    if (!validUpdates.length) return
+
+    if (validUpdates.length === 1) {
+      updateNodeWithHistory(validUpdates[0].id, validUpdates[0].newProps)
+      return
+    }
+
+    const command = new UpdateNodesCommand(commandManager, validUpdates)
+    historyStore.executeCommand(command)
+  }
+
+  const restoreNodesWithHistory = (nodeDataList = []) => {
+    const validNodeDataList = nodeDataList.filter(Boolean)
+    if (!validNodeDataList.length) return []
+
+    const command = new RestoreNodesCommand(commandManager, validNodeDataList)
+    historyStore.executeCommand(command)
+    return command.restoredIds
+  }
+
   const duplicateNodeWithHistory = (id) => {
     const command = new DuplicateNodeCommand(commandManager, id)
     historyStore.executeCommand(command)
@@ -278,8 +302,10 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     // 历史记录操作
     addNodeWithHistory,
     updateNodeWithHistory,
+    updateNodesWithHistory,
     removeNodeWithHistory,
     removeNodesWithHistory,
+    restoreNodesWithHistory,
     duplicateNodeWithHistory,
     changeNodeLayerWithHistory,
 

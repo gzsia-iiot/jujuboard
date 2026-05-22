@@ -28,6 +28,44 @@ export class AddNodeCommand extends Command {
 }
 
 /**
+ * 恢复已有节点命令
+ */
+export class RestoreNodesCommand extends Command {
+  constructor(nodeManager, nodeDataList = []) {
+    super()
+    this.nodeManager = nodeManager
+    this.nodeDataList = nodeDataList
+      .filter(Boolean)
+      .map((nodeData) =>
+        typeof structuredClone === 'function'
+          ? structuredClone(nodeData)
+          : JSON.parse(JSON.stringify(nodeData)),
+      )
+    this.restoredIds = []
+  }
+
+  execute() {
+    this.restoredIds = []
+    this.nodeDataList.forEach((nodeData) => {
+      const restoredNode = this.nodeManager.restoreNode(nodeData)
+      if (restoredNode?.id) {
+        this.restoredIds.push(restoredNode.id)
+      }
+    })
+  }
+
+  undo() {
+    this.restoredIds.forEach((nodeId) => {
+      this.nodeManager.removeNode(nodeId)
+    })
+  }
+
+  getDescription() {
+    return `Restore ${this.restoredIds.length || this.nodeDataList.length} nodes`
+  }
+}
+
+/**
  * 删除节点命令
  */
 export class RemoveNodeCommand extends Command {
@@ -149,6 +187,57 @@ export class UpdateNodeCommand extends MergeableCommand {
     const node = this.nodeManager.getNode(this.nodeId)
     const propNames = Object.keys(this.newProps).join(', ')
     return `Update ${node?.name || 'node'} (${propNames})`
+  }
+}
+
+/**
+ * 批量更新节点属性命令
+ */
+export class UpdateNodesCommand extends Command {
+  constructor(nodeManager, updates = []) {
+    super()
+    this.nodeManager = nodeManager
+    this.updates = updates
+      .filter((item) => item?.id && item?.newProps)
+      .map((item) => ({
+        id: item.id,
+        newProps: { ...item.newProps },
+      }))
+    this.oldPropsById = new Map()
+  }
+
+  execute() {
+    this.oldPropsById = new Map()
+
+    this.updates.forEach(({ id, newProps }) => {
+      const node = this.nodeManager.getNode(id)
+      if (!node) return
+
+      const oldProps = {}
+      Object.keys(newProps).forEach((key) => {
+        oldProps[key] = node[key]
+      })
+
+      this.oldPropsById.set(id, oldProps)
+      this.nodeManager.updateNode(id, newProps)
+    })
+  }
+
+  undo() {
+    this.updates.forEach(({ id }) => {
+      const oldProps = this.oldPropsById.get(id)
+      if (!oldProps) return
+
+      this.nodeManager.updateNode(id, oldProps)
+    })
+  }
+
+  getDescription() {
+    const propNames = Array.from(
+      new Set(this.updates.flatMap(({ newProps }) => Object.keys(newProps))),
+    ).join(', ')
+
+    return `Update ${this.updates.length} nodes${propNames ? ` (${propNames})` : ''}`
   }
 }
 

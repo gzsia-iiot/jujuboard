@@ -11,7 +11,11 @@
         class="rounded-lg border border-gray-100 p-3 space-y-3 bg-gray-50"
       >
         <div class="flex items-center gap-2">
+          <div v-if="singleBindableProp" class="flex-1 text-sm text-gray-500">
+            {{ singleBindableProp.label }}
+          </div>
           <ar-select
+            v-else
             class="flex-1"
             size="small"
             :model-value="binding.property"
@@ -84,7 +88,17 @@ const bindableProps = computed(() => {
   return getBindablePropsForComponent(props.node.component)
 })
 
-const normalizedBindings = computed(() => normalizeDataBindings(props.node?.dataBinding))
+const bindablePropKeys = computed(() => new Set(bindableProps.value.map((item) => item.key)))
+
+const singleBindableProp = computed(() => {
+  return bindableProps.value.length === 1 ? bindableProps.value[0] : null
+})
+
+const normalizedBindings = computed(() => {
+  return normalizeDataBindings(props.node?.dataBinding).filter((binding) => {
+    return bindablePropKeys.value.has(binding.property)
+  })
+})
 
 const usedProperties = computed(
   () => new Set(normalizedBindings.value.map((binding) => binding.property)),

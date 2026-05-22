@@ -3,12 +3,13 @@
     <!-- 标题栏 -->
     <div class="px-4 py-3 border-b border-gray-100 bg-gray-50">
       <h3 class="text-sm font-semibold text-gray-800 flex items-center gap-2">
-        <icon-settings v-if="isEmpty" />
-        <icon-layers v-else />
+        <icon-settings v-if="panelHeader.kind === 'canvas'" />
+        <icon-layers v-else-if="panelHeader.kind === 'group'" />
+        <icon-apps v-else />
         {{ panelTitle }}
       </h3>
-      <div v-if="!isEmpty" class="text-xs text-gray-400 mt-0.5 font-mono">
-        ID: {{ firstId.slice(0, 8) }}
+      <div v-if="panelHeader.id" class="text-xs text-gray-400 mt-0.5 font-mono">
+        ID: {{ panelHeader.id }}
       </div>
     </div>
 
@@ -76,7 +77,7 @@ import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import { getNodeConfig, getCanvasConfig, EDITOR_TYPES } from './config/definitions'
-import { IconSettings, IconLayers } from '@arco-design/web-vue/es/icon'
+import { IconSettings, IconLayers, IconApps } from '@arco-design/web-vue/es/icon'
 
 // 导入编辑器组件
 import ColorEditor from './form-item/ColorEditor.vue'
@@ -90,8 +91,33 @@ const nodesStore = useEditorNodesStore()
 const selectionStore = useEditorSelectionStore()
 const settingsStore = useEditorSettingsStore()
 
-const { firstId, isEmpty } = storeToRefs(selectionStore)
+const { firstId, isEmpty, selectedIds } = storeToRefs(selectionStore)
 const activeSection = ref('basic')
+
+const selectedNodes = computed(() => {
+  return selectedIds.value.map((id) => nodesStore.findNode(id)).filter(Boolean)
+})
+
+const selectedGroupIds = computed(() => {
+  return [...new Set(selectedNodes.value.map((node) => node.groupId).filter(Boolean))]
+})
+
+const isExpandedGroupSelection = computed(() => {
+  if (isEmpty.value || selectedGroupIds.value.length !== 1) return false
+
+  const [groupId] = selectedGroupIds.value
+  const groupNodeIds = nodesStore.nodeList
+    .filter((node) => node.groupId === groupId)
+    .map((node) => node.id)
+    .sort()
+  const currentSelectedIds = [...selectedIds.value].sort()
+
+  return (
+    groupNodeIds.length > 0 &&
+    groupNodeIds.length === currentSelectedIds.length &&
+    groupNodeIds.every((id, index) => id === currentSelectedIds[index])
+  )
+})
 
 const availableSections = computed(() => {
   if (isEmpty.value) {
@@ -112,9 +138,39 @@ const selectedNode = computed(() => {
   return nodesStore.findNode(firstId.value)
 })
 
+const panelHeader = computed(() => {
+  if (isEmpty.value) {
+    return {
+      kind: 'canvas',
+      id: '',
+    }
+  }
+
+  if (isExpandedGroupSelection.value) {
+    const [groupId] = selectedGroupIds.value
+    return {
+      kind: 'group',
+      id: groupId?.slice(0, 8) || '',
+    }
+  }
+
+  if (selectedGroupIds.value.length > 0) {
+    return {
+      kind: 'element',
+      id: firstId.value?.slice(0, 8) || '',
+    }
+  }
+
+  return {
+    kind: 'element',
+    id: firstId.value?.slice(0, 8) || '',
+  }
+})
+
 // 面板标题
 const panelTitle = computed(() => {
   if (isEmpty.value) return '画布设置'
+  if (isExpandedGroupSelection.value) return '组'
   return selectedNode.value?.name || '元素属性'
 })
 

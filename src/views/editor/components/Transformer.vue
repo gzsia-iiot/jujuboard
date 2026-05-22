@@ -64,6 +64,8 @@ const isSinglePointLineSelected = computed(() => {
   )
 })
 
+const isMultiSelection = computed(() => selectedNodeIds.length > 1)
+
 const shouldShowTransformer = computed(() => hasSelectedNode.value)
 
 const getLinearConnectorBounds = (node) => {
@@ -181,7 +183,7 @@ const transformerConfig = computed(() => ({
   anchorCornerRadius: 2,
   borderStroke: '#81C784',
   ignoreStroke: true, //不会缩放线的宽度
-  shouldOverdrawWholeArea: !isSinglePointLineSelected.value,
+  shouldOverdrawWholeArea: !isSinglePointLineSelected.value && !isMultiSelection.value,
   enabledAnchors: isSingleArrowSelected.value
     ? ['middle-left', 'middle-right']
     : [

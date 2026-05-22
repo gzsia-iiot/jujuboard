@@ -30,15 +30,7 @@ const lineBindableProps = [
   createBindableProp('stroke', '线条颜色', 'color'),
 ]
 
-const arcTagsBindableProps = [
-  ...commonPositionBindings,
-  createBindableProp('value', '变量值', 'text'),
-  createBindableProp('width', '宽度', 'number'),
-  createBindableProp('height', '高度', 'number'),
-  createBindableProp('fill', '文字颜色', 'color'),
-  createBindableProp('backgroundFill', '背景颜色', 'color'),
-  createBindableProp('stroke', '边框颜色', 'color'),
-]
+const arcTagsBindableProps = [createBindableProp('value', '变量值', 'text')]
 
 export const builtInShapeElements = [
   {

@@ -1,6 +1,5 @@
 <template>
   <div class="w-full h-full flex items-center justify-between px-4">
-    <!-- 中间：缩放控制 -->
     <div class="flex items-center">
       <ar-space>
         <ar-button @click="handleUndo" :disabled="!canUndo">
@@ -16,6 +15,44 @@
       </ar-space>
 
       <ar-space class="ml-2">
+        <ar-dropdown @select="handleEditSelect" :popup-max-height="false">
+          <ar-button>
+            <ar-space class="flex justify-center items-center px-2">编辑 <icon-down /></ar-space>
+          </ar-button>
+          <template #content>
+            <ar-doption value="copy" :disabled="!props.editorState?.hasSelection">复制</ar-doption>
+            <ar-doption value="paste" :disabled="!props.editorState?.hasClipboard">粘贴</ar-doption>
+            <ar-doption value="duplicate" :disabled="!props.editorState?.hasSelection">
+              {{ props.editorState?.duplicateLabel || '重复' }}
+            </ar-doption>
+            <ar-doption value="select-all">全选</ar-doption>
+            <ar-doption value="toggle-lock" :disabled="!props.editorState?.hasSelection">
+              {{ props.editorState?.lockLabel || '锁定 / 解锁' }}
+            </ar-doption>
+            <ar-doption value="group" :disabled="!props.editorState?.canGroup">
+              {{ props.editorState?.groupLabel || '编组' }}
+            </ar-doption>
+            <ar-doption value="ungroup" :disabled="!props.editorState?.canUngroup">
+              {{ props.editorState?.ungroupLabel || '取消编组' }}
+            </ar-doption>
+            <ar-doption value="layer-up" :disabled="!props.editorState?.hasSelection">
+              {{ props.editorState?.layerUpLabel || '上移一层' }}
+            </ar-doption>
+            <ar-doption value="layer-down" :disabled="!props.editorState?.hasSelection">
+              {{ props.editorState?.layerDownLabel || '下移一层' }}
+            </ar-doption>
+            <ar-doption value="layer-top" :disabled="!props.editorState?.hasSelection">
+              {{ props.editorState?.layerTopLabel || '置于顶层' }}
+            </ar-doption>
+            <ar-doption value="layer-bottom" :disabled="!props.editorState?.hasSelection">
+              {{ props.editorState?.layerBottomLabel || '置于底层' }}
+            </ar-doption>
+            <ar-doption value="delete" :disabled="!props.editorState?.hasSelection">
+              {{ props.editorState?.deleteLabel || '删除' }}
+            </ar-doption>
+          </template>
+        </ar-dropdown>
+
         <ar-dropdown @select="handleZoomSelect" :popup-max-height="false">
           <ar-button>
             <ar-space class="flex justify-center items-center px-2">
@@ -26,6 +63,9 @@
             <ar-doption value="zoom-in" class="min-w-[160px]">放大 + </ar-doption>
             <ar-doption value="zoom-out">缩小 - </ar-doption>
             <ar-doption value="zoom-fit">适合窗口</ar-doption>
+            <ar-doption value="zoom-selection" :disabled="!props.editorState?.hasSelection">
+              适配到选中
+            </ar-doption>
             <ar-doption value="zoom-actual">实际大小</ar-doption>
             <ar-doption value="25">25%</ar-doption>
             <ar-doption value="50">50%</ar-doption>
@@ -40,7 +80,6 @@
       </ar-space>
     </div>
 
-    <!-- 右侧：其他工具 -->
     <div class="flex items-center gap-2">
       <ar-tooltip content="画布设置">
         <ar-button
@@ -62,6 +101,7 @@
     </div>
   </div>
 </template>
+
 <script setup>
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
@@ -71,7 +111,6 @@ import { IconDown, IconUndo, IconRedo } from '@arco-design/web-vue/es/icon'
 
 const canvasSettingVisible = defineModel('canvasSettingVisible', { default: false })
 
-// 新增 props 用于获取 stage 实例和画布控制方法
 const props = defineProps({
   getStage: {
     type: Function,
@@ -85,45 +124,39 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  editorActions: {
+    type: Object,
+    default: null,
+  },
+  editorState: {
+    type: Object,
+    default: null,
+  },
 })
 
-// 使用编辑器设置 store
 const settingsStore = useEditorSettingsStore()
 const { MIN_SCALE, MAX_SCALE, SCALE_STEP } = settingsStore
 const scaleValue = computed(() => settingsStore.scale)
 
-// 使用节点管理 store
 const nodeStore = useEditorNodesStore()
 const { canUndo, canRedo } = storeToRefs(nodeStore)
 
-// 撤销操作
 const handleUndo = () => {
   nodeStore.undo()
 }
 
-// 重做操作
 const handleRedo = () => {
   nodeStore.redo()
 }
 
-// 保存操作
-const handleSave = () => {
-  nodeStore.setSavePoint()
-  // 这里可以添加实际的保存逻辑
-  console.log('Project saved')
-}
-
-// 格式化函数
 const formatter = computed(() => {
-  // 直接使用store中的scale值
   const currentScale = scaleValue.value
   if (!isFinite(currentScale) || currentScale <= 0) {
-    return '100%' // 默认值
+    return '100%'
   }
   return `${Math.round(currentScale * 100)}%`
 })
 
-// 缩放操作方法
 const zoomIn = () => {
   if (props.canvasControls?.zoomIn) {
     props.canvasControls.zoomIn()
@@ -150,6 +183,10 @@ const zoomToFit = () => {
   }
 }
 
+const zoomToSelection = () => {
+  props.editorActions?.zoomToSelection?.()
+}
+
 const zoomToActualSize = () => {
   if (props.canvasControls?.zoomToActualSize) {
     props.canvasControls.zoomToActualSize()
@@ -171,7 +208,6 @@ const setScalePercent = (percent) => {
   }
 }
 
-// 处理下拉选择事件
 const handleZoomSelect = (value) => {
   switch (value) {
     case 'zoom-in':
@@ -183,21 +219,66 @@ const handleZoomSelect = (value) => {
     case 'zoom-fit':
       zoomToFit()
       break
+    case 'zoom-selection':
+      zoomToSelection()
+      break
     case 'zoom-actual':
       zoomToActualSize()
       break
-    default:
-      // 设置具体的缩放比例
+    default: {
       const scalePercent = parseFloat(value)
       if (!isNaN(scalePercent) && scalePercent > 0) {
         setScalePercent(scalePercent)
       } else {
         console.warn('Invalid scale percentage:', value)
       }
+    }
+  }
+}
+
+const handleEditSelect = (value) => {
+  switch (value) {
+    case 'copy':
+      props.editorActions?.copySelection?.()
+      break
+    case 'paste':
+      props.editorActions?.pasteSelection?.()
+      break
+    case 'duplicate':
+      props.editorActions?.duplicateSelection?.()
+      break
+    case 'select-all':
+      props.editorActions?.selectAll?.()
+      break
+    case 'toggle-lock':
+      props.editorActions?.toggleLockSelection?.()
+      break
+    case 'group':
+      props.editorActions?.groupSelection?.()
+      break
+    case 'ungroup':
+      props.editorActions?.ungroupSelection?.()
+      break
+    case 'layer-up':
+      props.editorActions?.moveSelectionForward?.()
+      break
+    case 'layer-down':
+      props.editorActions?.moveSelectionBackward?.()
+      break
+    case 'layer-top':
+      props.editorActions?.bringSelectionToFront?.()
+      break
+    case 'layer-bottom':
+      props.editorActions?.sendSelectionToBack?.()
+      break
+    case 'delete':
+      props.editorActions?.deleteSelection?.()
+      break
   }
 }
 
 const isFullscreen = ref(false)
+
 const handleToggleFullscreen = () => {
   isFullscreen.value = !isFullscreen.value
   if (isFullscreen.value) {
@@ -211,3 +292,4 @@ const handleToggleSettings = () => {
   canvasSettingVisible.value = !canvasSettingVisible.value
 }
 </script>
+}

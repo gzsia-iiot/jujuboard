@@ -2,6 +2,21 @@ import { onMounted, onUnmounted } from 'vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 
+const isPrimaryModifier = (event) => event.ctrlKey || event.metaKey
+
+const isEditableTarget = (target) => {
+  if (!target) return false
+
+  const tagName = target.tagName?.toUpperCase?.() ?? ''
+  return tagName === 'INPUT' || tagName === 'TEXTAREA' || target.isContentEditable
+}
+
+const normalizeKey = (event) => {
+  if (event.code === 'BracketLeft') return '['
+  if (event.code === 'BracketRight') return ']'
+  return event.key?.toLowerCase?.() ?? ''
+}
+
 /**
  * 编辑器快捷键处理组合式函数
  */
@@ -18,91 +33,120 @@ export function useEditorShortcuts(actions = {}) {
   }
 
   const handleKeydown = (e) => {
-    // 检查是否在输入框中
-    if (
-      e.target.tagName === 'INPUT' ||
-      e.target.tagName === 'TEXTAREA' ||
-      e.target.isContentEditable
-    ) {
+    if (isEditableTarget(e.target)) {
       return
     }
 
-    const isCtrlOrCmd = e.ctrlKey || e.metaKey
+    const key = normalizeKey(e)
+    const isCtrlOrCmd = isPrimaryModifier(e)
 
     if (isCtrlOrCmd) {
-      switch (e.key.toLowerCase()) {
+      switch (key) {
         case 'z':
           e.preventDefault()
           if (e.shiftKey) {
-            // Ctrl+Shift+Z: 重做
-            nodeManager?.redo()
+            actions.redo?.() ?? nodeManager?.redo()
           } else {
-            // Ctrl+Z: 撤销
-            nodeManager?.undo()
+            actions.undo?.() ?? nodeManager?.undo()
           }
           break
 
         case 'y':
           e.preventDefault()
-          // Ctrl+Y: 重做
-          nodeManager?.redo()
+          actions.redo?.() ?? nodeManager?.redo()
           break
 
         case 's':
           e.preventDefault()
-          // Ctrl+S: 保存
-          nodeManager?.setSavePoint()
-          console.log('项目已保存')
+          actions.save?.() ?? nodeManager?.setSavePoint()
           break
 
         case 'd':
           e.preventDefault()
-          // Ctrl+D: 复制选中元素
-          // 这里需要从父组件传入选中的节点ID
-          console.log('复制功能需要选中的节点信息')
+          actions.duplicateSelection?.()
+          break
+
+        case 'c':
+          e.preventDefault()
+          actions.copySelection?.()
+          break
+
+        case 'v':
+          e.preventDefault()
+          actions.pasteSelection?.()
           break
 
         case 'a':
           e.preventDefault()
-          // Ctrl+A: 全选
-          console.log('全选功能')
+          actions.selectAll?.()
+          break
+
+        case 'g':
+          e.preventDefault()
+          if (e.shiftKey) {
+            actions.ungroupSelection?.()
+          } else {
+            actions.groupSelection?.()
+          }
+          break
+
+        case 'l':
+          e.preventDefault()
+          actions.toggleLockSelection?.()
+          break
+
+        case '[':
+          e.preventDefault()
+          if (e.shiftKey) {
+            actions.sendSelectionToBack?.()
+          } else {
+            actions.moveSelectionBackward?.()
+          }
+          break
+
+        case ']':
+          e.preventDefault()
+          if (e.shiftKey) {
+            actions.bringSelectionToFront?.()
+          } else {
+            actions.moveSelectionForward?.()
+          }
+          break
+      }
+    }
+
+    if (e.shiftKey && !isCtrlOrCmd && !e.altKey) {
+      switch (key) {
+        case '1':
+          e.preventDefault()
+          actions.zoomToFit?.()
           break
 
         case '2':
-          if (e.shiftKey) {
-            e.preventDefault()
-            actions.zoomToSelection?.()
-          }
-          break
-
-        case '1':
-          if (e.shiftKey) {
-            e.preventDefault()
-            actions.zoomToFit?.()
-          }
-          break
-      }
-    } else {
-      switch (e.key) {
-        case 'Delete':
-        case 'Backspace':
-          // Delete/Backspace: 删除选中元素
-          if (removeSelectedNodes()) {
-            e.preventDefault()
-          }
-          break
-
-        case 'Escape':
-          // ESC: 取消选择
-          selectionStore.clear()
-          break
-
-        case 'f':
-        case 'F':
           e.preventDefault()
-          actions.panToSelection?.()
+          actions.zoomToSelection?.()
           break
       }
+      return
+    }
+
+    switch (e.key) {
+      case 'Delete':
+      case 'Backspace':
+        if (actions.deleteSelection?.() ?? removeSelectedNodes()) {
+          e.preventDefault()
+        }
+        break
+
+      case 'Escape':
+        selectionStore.clear()
+        break
+
+      case 'f':
+      case 'F':
+        e.preventDefault()
+        actions.panToSelection?.()
+        break
     }
   }
 
