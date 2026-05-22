@@ -8,8 +8,13 @@
         <icon-apps v-else />
         {{ panelTitle }}
       </h3>
-      <div v-if="panelHeader.id" class="text-xs text-gray-400 mt-0.5 font-mono">
-        ID: {{ panelHeader.id }}
+      <div class="flex items-center justify-between">
+        <div v-if="panelHeader.id" class="text-xs text-gray-400 mt-0.5 font-mono">
+          ID: {{ panelHeader.id }}
+        </div>
+        <div v-if="panelHeader.summary" class="text-xs text-gray-400 mt-0.5">
+          {{ panelHeader.summary }}
+        </div>
       </div>
     </div>
 
@@ -72,11 +77,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { get, set } from 'lodash-es'
+import { get, has, set } from 'lodash-es'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
-import { getNodeConfig, getCanvasConfig, EDITOR_TYPES } from './config/definitions'
+import { getNodeConfig, getGroupConfig, getCanvasConfig, EDITOR_TYPES } from './config/definitions'
 import { IconSettings, IconLayers, IconApps } from '@arco-design/web-vue/es/icon'
 
 // 导入编辑器组件
@@ -97,6 +102,8 @@ const activeSection = ref('basic')
 const selectedNodes = computed(() => {
   return selectedIds.value.map((id) => nodesStore.findNode(id)).filter(Boolean)
 })
+
+const isGroupMode = computed(() => !isEmpty.value && isExpandedGroupSelection.value)
 
 const selectedGroupIds = computed(() => {
   return [...new Set(selectedNodes.value.map((node) => node.groupId).filter(Boolean))]
@@ -124,6 +131,10 @@ const availableSections = computed(() => {
     return [{ key: 'basic', title: '基础' }]
   }
 
+  if (isGroupMode.value) {
+    return [{ key: 'basic', title: '基础' }]
+  }
+
   return [
     { key: 'basic', title: '基础' },
     { key: 'data', title: '数据' },
@@ -143,14 +154,16 @@ const panelHeader = computed(() => {
     return {
       kind: 'canvas',
       id: '',
+      summary: '',
     }
   }
 
-  if (isExpandedGroupSelection.value) {
+  if (isGroupMode.value) {
     const [groupId] = selectedGroupIds.value
     return {
       kind: 'group',
       id: groupId?.slice(0, 8) || '',
+      summary: `包含 ${selectedNodes.value.length} 个元素`,
     }
   }
 
@@ -158,20 +171,40 @@ const panelHeader = computed(() => {
     return {
       kind: 'element',
       id: firstId.value?.slice(0, 8) || '',
+      summary: '',
     }
   }
 
   return {
     kind: 'element',
     id: firstId.value?.slice(0, 8) || '',
+    summary: '',
   }
 })
 
 // 面板标题
 const panelTitle = computed(() => {
   if (isEmpty.value) return '画布设置'
-  if (isExpandedGroupSelection.value) return '组'
+  if (isGroupMode.value) return '组'
   return selectedNode.value?.name || '元素属性'
+})
+
+const groupBounds = computed(() => {
+  if (!isGroupMode.value || !selectedNodes.value.length) {
+    return null
+  }
+
+  const xs = selectedNodes.value
+    .map((node) => Number(node.x))
+    .filter((value) => Number.isFinite(value))
+  const ys = selectedNodes.value
+    .map((node) => Number(node.y))
+    .filter((value) => Number.isFinite(value))
+
+  return {
+    x: xs.length ? Math.min(...xs) : 0,
+    y: ys.length ? Math.min(...ys) : 0,
+  }
 })
 
 // 获取配置
@@ -179,6 +212,11 @@ const currentConfig = computed(() => {
   if (isEmpty.value) {
     return getCanvasConfig()
   }
+
+  if (isGroupMode.value) {
+    return getGroupConfig()
+  }
+
   return getNodeConfig(selectedNode.value)
 })
 
@@ -187,15 +225,15 @@ const visibleGroups = computed(() => {
 })
 
 const showBindingsPanel = computed(() => {
-  return activeSection.value === 'data' && Boolean(selectedNode.value)
+  return !isGroupMode.value && activeSection.value === 'data' && Boolean(selectedNode.value)
 })
 
 const showEventPanel = computed(() => {
-  return activeSection.value === 'event' && Boolean(selectedNode.value)
+  return !isGroupMode.value && activeSection.value === 'event' && Boolean(selectedNode.value)
 })
 
 const showActionPanel = computed(() => {
-  return activeSection.value === 'action' && Boolean(selectedNode.value)
+  return !isGroupMode.value && activeSection.value === 'action' && Boolean(selectedNode.value)
 })
 
 const hasSectionContent = computed(() => {
@@ -257,10 +295,13 @@ const getValue = (item) => {
     const stateObj = settingsStore[objName]
     if (!stateObj) return undefined
     return get(stateObj, path.join('.'))
-  } else {
-    // 节点模式：从 selectedNode 读取
-    return get(selectedNode.value, item.key)
   }
+
+  if (isGroupMode.value) {
+    return getGroupValue(item.key)
+  }
+
+  return get(selectedNode.value, item.key)
 }
 
 // 更新值逻辑 (实时更新，不一定记历史)
@@ -273,17 +314,29 @@ const updateValue = (item, value) => {
       // 使用 lodash set 处理深层路径
       set(stateObj, path.join('.'), value)
     }
-  } else {
-    // 节点模式：调用 updateNode (无历史记录，用于拖拽流畅性)
-    nodesStore.updateNode(firstId.value, buildUpdateObj(item.key, value))
+    return
   }
+
+  if (isGroupMode.value) {
+    applyGroupUpdates(buildGroupUpdates(item.key, value), false)
+    return
+  }
+
+  nodesStore.updateNode(firstId.value, buildUpdateObj(item.key, value))
 }
 
 // 提交更改 (记历史)
 const commitChange = (item, value) => {
-  if (!isEmpty.value) {
-    nodesStore.updateNodeWithHistory(firstId.value, buildUpdateObj(item.key, value))
+  if (isEmpty.value) {
+    return
   }
+
+  if (isGroupMode.value) {
+    applyGroupUpdates(buildGroupUpdates(item.key, value), true)
+    return
+  }
+
+  nodesStore.updateNodeWithHistory(firstId.value, buildUpdateObj(item.key, value))
 }
 
 // 构建更新对象 (支持 properties.visible 这种路径)
@@ -291,6 +344,89 @@ const buildUpdateObj = (key, value) => {
   const updateObj = {}
   set(updateObj, key, value)
   return updateObj
+}
+
+const getSharedValue = (nodes, key) => {
+  if (!nodes.length) return undefined
+
+  const [firstNode, ...restNodes] = nodes
+  const firstValue = get(firstNode, key)
+
+  return restNodes.every((node) => get(node, key) === firstValue) ? firstValue : undefined
+}
+
+const canApplyGroupKeyToNode = (node, key) => {
+  if (!node) return false
+
+  if (
+    key === 'x' ||
+    key === 'y' ||
+    key === 'opacity' ||
+    key === 'locked' ||
+    key === 'properties.visible'
+  ) {
+    return true
+  }
+
+  return has(node, key)
+}
+
+const getGroupValue = (key) => {
+  if (!isGroupMode.value) return undefined
+
+  if (key === 'x' || key === 'y') {
+    return groupBounds.value?.[key]
+  }
+
+  return getSharedValue(selectedNodes.value, key)
+}
+
+const buildGroupUpdates = (key, value) => {
+  if (!isGroupMode.value || !selectedNodes.value.length) {
+    return []
+  }
+
+  if ((key === 'x' || key === 'y') && groupBounds.value) {
+    const currentValue = groupBounds.value[key]
+    const nextValue = Number(value)
+    if (!Number.isFinite(nextValue)) {
+      return []
+    }
+
+    const delta = nextValue - currentValue
+    if (!delta) {
+      return []
+    }
+
+    return selectedNodes.value.map((node) => ({
+      id: node.id,
+      newProps: {
+        [key]: (Number(node[key]) || 0) + delta,
+      },
+    }))
+  }
+
+  return selectedNodes.value
+    .filter((node) => canApplyGroupKeyToNode(node, key))
+    .map((node) => ({
+      id: node.id,
+      newProps: buildUpdateObj(key, value),
+    }))
+}
+
+const applyGroupUpdates = (updates, withHistory) => {
+  if (!updates.length) {
+    return
+  }
+
+  if (withHistory) {
+    nodesStore.updateNodesWithHistory(updates)
+    return
+  }
+
+  updates.forEach(({ id, newProps }) => {
+    nodesStore.updateNode(id, newProps)
+  })
 }
 </script>
 

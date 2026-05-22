@@ -103,6 +103,7 @@
                   :config="getNodeRenderConfig(item)"
                   :index="index"
                   @click="handleNodeClick"
+                  @dblclick="handleNodeDblClick"
                   @dragstart="handleNodeDragstart"
                   @dragmove="handleNodeDragmove"
                   @dragend="handleNodeDragend"
@@ -342,7 +343,7 @@ const selectionPresentation = computed(() => {
       visible: true,
       kind: 'group',
       badge: groupIds.length === 1 ? '整组已选中' : `已选 ${groupIds.length} 个编组`,
-      hint: '按 Alt/Option 点击可选择组内元素',
+      hint: '双击组内元素可切换到组内选择',
       selectionScope: 'group',
     }
   }
@@ -613,12 +614,11 @@ const handleNodeClick = (event) => {
   event.cancelBubble = true // 阻止事件冒泡
 
   const nodeId = getEventNodeId(event)
-  const isDirectSelection = Boolean(event.evt?.altKey)
 
   if (!nodeId) return
 
   if (event.evt?.shiftKey || event.evt?.metaKey || event.evt?.ctrlKey) {
-    const groupedIds = resolveSelectionIds([nodeId], { direct: isDirectSelection })
+    const groupedIds = resolveSelectionIds([nodeId])
     const nextSelectedIds = new Set(selectedIds.value)
     const shouldSelect = !groupedIds.every((id) => nextSelectedIds.has(id))
 
@@ -630,11 +630,29 @@ const handleNodeClick = (event) => {
       }
     })
 
-    selectionMode.value = isDirectSelection ? 'direct' : 'expanded'
+    selectionMode.value = 'expanded'
     selectionStore.setSelectedIds([...nextSelectedIds])
   } else {
-    setSelectedNodeIds([nodeId], { direct: isDirectSelection })
+    setSelectedNodeIds([nodeId])
   }
+}
+
+const handleNodeDblClick = (event) => {
+  event.cancelBubble = true
+
+  const nodeId = getEventNodeId(event)
+  if (!nodeId) return
+
+  const nodeRecord = findNode(nodeId)
+  const activeSelectionIds = getSelectionNodeIds()
+  const isExpandedGroupSelected =
+    selectionPresentation.value.selectionScope === 'group' && activeSelectionIds.includes(nodeId)
+
+  if (!isExpandedGroupSelected || !nodeRecord?.groupId) {
+    return
+  }
+
+  setSelectedNodeIds([nodeId], { direct: true })
 }
 
 // 舞台点击处理

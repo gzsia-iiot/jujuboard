@@ -121,6 +121,32 @@ const commonProps = [
   },
 ]
 
+const groupProps = [
+  {
+    title: '布局',
+    items: [
+      { label: 'X 坐标', key: 'x', type: EDITOR_TYPES.NUMBER },
+      { label: 'Y 坐标', key: 'y', type: EDITOR_TYPES.NUMBER },
+    ],
+  },
+  {
+    title: '基础状态',
+    items: [
+      { label: '不透明度', key: 'opacity', type: EDITOR_TYPES.SLIDER, min: 0, max: 1, step: 0.01 },
+      { label: '可见性', key: 'properties.visible', type: EDITOR_TYPES.SWITCH },
+      { label: '锁定', key: 'locked', type: EDITOR_TYPES.SWITCH },
+    ],
+  },
+  {
+    title: '填充与描边',
+    items: [
+      { label: '填充颜色', key: 'fill', type: EDITOR_TYPES.COLOR },
+      { label: '描边颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '描边宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 0 },
+    ],
+  },
+]
+
 const rectSizeProps = [
   {
     title: '尺寸',
@@ -362,4 +388,8 @@ export const getNodeConfig = (node, options = {}) => {
   }
 
   return config
+}
+
+export const getGroupConfig = () => {
+  return withSection(groupProps, PROPERTY_SECTIONS.BASIC)
 }
