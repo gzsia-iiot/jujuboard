@@ -859,6 +859,158 @@ const getSelectionBounds = () => {
   }, null)
 }
 
+const getSelectionLayoutItems = () => {
+  return getSelectedNodes()
+    .map((node) => {
+      const bounds = getNodeCanvasBounds(node)
+      if (!bounds) return null
+
+      return {
+        id: node.id(),
+        x: node.x(),
+        y: node.y(),
+        bounds,
+        offsetX: bounds.x - node.x(),
+        offsetY: bounds.y - node.y(),
+        centerX: bounds.x + bounds.width / 2,
+        centerY: bounds.y + bounds.height / 2,
+      }
+    })
+    .filter(Boolean)
+}
+
+const distributeSelectionByAxis = (items, axis) => {
+  if (items.length < 3) return []
+
+  const isHorizontal = axis === 'x'
+  const sortedItems = [...items].sort((left, right) => {
+    if (isHorizontal) {
+      return left.bounds.x - right.bounds.x
+    }
+    return left.bounds.y - right.bounds.y
+  })
+
+  const firstItem = sortedItems[0]
+  const lastItem = sortedItems[sortedItems.length - 1]
+  const availableSpan = isHorizontal
+    ? lastItem.bounds.x + lastItem.bounds.width - firstItem.bounds.x
+    : lastItem.bounds.y + lastItem.bounds.height - firstItem.bounds.y
+  const occupiedSpan = sortedItems.reduce((sum, item) => {
+    return sum + (isHorizontal ? item.bounds.width : item.bounds.height)
+  }, 0)
+  const gap = (availableSpan - occupiedSpan) / (sortedItems.length - 1)
+
+  if (!Number.isFinite(gap)) return []
+
+  let cursor = isHorizontal
+    ? firstItem.bounds.x + firstItem.bounds.width
+    : firstItem.bounds.y + firstItem.bounds.height
+
+  return sortedItems.slice(1, -1).map((item) => {
+    const nextBoundsPosition = cursor + gap
+    cursor = nextBoundsPosition + (isHorizontal ? item.bounds.width : item.bounds.height)
+
+    return {
+      id: item.id,
+      newProps: isHorizontal
+        ? { x: nextBoundsPosition - item.offsetX }
+        : { y: nextBoundsPosition - item.offsetY },
+    }
+  })
+}
+
+const applySelectionLayout = (actionKey) => {
+  const items = getSelectionLayoutItems()
+  if (items.length < 2) return false
+
+  const selectionBounds = items.reduce((bounds, item) => {
+    if (!bounds) {
+      return { ...item.bounds }
+    }
+
+    const minX = Math.min(bounds.x, item.bounds.x)
+    const minY = Math.min(bounds.y, item.bounds.y)
+    const maxX = Math.max(bounds.x + bounds.width, item.bounds.x + item.bounds.width)
+    const maxY = Math.max(bounds.y + bounds.height, item.bounds.y + item.bounds.height)
+
+    return {
+      x: minX,
+      y: minY,
+      width: maxX - minX,
+      height: maxY - minY,
+    }
+  }, null)
+
+  let updates = []
+
+  switch (actionKey) {
+    case 'align-left':
+      updates = items.map((item) => ({
+        id: item.id,
+        newProps: { x: selectionBounds.x - item.offsetX },
+      }))
+      break
+    case 'align-right':
+      updates = items.map((item) => ({
+        id: item.id,
+        newProps: {
+          x: selectionBounds.x + selectionBounds.width - item.bounds.width - item.offsetX,
+        },
+      }))
+      break
+    case 'align-top':
+      updates = items.map((item) => ({
+        id: item.id,
+        newProps: { y: selectionBounds.y - item.offsetY },
+      }))
+      break
+    case 'align-bottom':
+      updates = items.map((item) => ({
+        id: item.id,
+        newProps: {
+          y: selectionBounds.y + selectionBounds.height - item.bounds.height - item.offsetY,
+        },
+      }))
+      break
+    case 'align-center-horizontal': {
+      const centerX = selectionBounds.x + selectionBounds.width / 2
+      updates = items.map((item) => ({
+        id: item.id,
+        newProps: { x: centerX - item.bounds.width / 2 - item.offsetX },
+      }))
+      break
+    }
+    case 'align-center-vertical': {
+      const centerY = selectionBounds.y + selectionBounds.height / 2
+      updates = items.map((item) => ({
+        id: item.id,
+        newProps: { y: centerY - item.bounds.height / 2 - item.offsetY },
+      }))
+      break
+    }
+    case 'distribute-horizontal':
+      updates = distributeSelectionByAxis(items, 'x')
+      break
+    case 'distribute-vertical':
+      updates = distributeSelectionByAxis(items, 'y')
+      break
+    default:
+      return false
+  }
+
+  const filteredUpdates = updates.filter(({ id, newProps }) => {
+    const item = items.find((candidate) => candidate.id === id)
+    if (!item) return false
+
+    return Object.entries(newProps).some(([key, value]) => value !== item[key])
+  })
+
+  if (!filteredUpdates.length) return false
+
+  nodeStore.updateNodesWithHistory(filteredUpdates)
+  return true
+}
+
 const zoomToSelection = () => {
   const bounds = getSelectionBounds()
   if (!bounds) return false
@@ -1047,6 +1199,9 @@ const saveDocument = () => {
 
 const editorActionState = computed(() => ({
   hasSelection: hasSelection.value,
+  selectionCount: getSelectedNodeRecords().length,
+  canAlignSelection: getSelectedNodeRecords().length > 1,
+  canDistributeSelection: getSelectedNodeRecords().length > 2,
   hasClipboard: hasClipboard.value,
   canGroup: canGroupSelection.value,
   canUngroup: canUngroupSelection.value,
@@ -1098,6 +1253,14 @@ const editorActions = {
   toggleLockSelection,
   groupSelection,
   ungroupSelection,
+  alignSelectionLeft: () => applySelectionLayout('align-left'),
+  alignSelectionRight: () => applySelectionLayout('align-right'),
+  alignSelectionTop: () => applySelectionLayout('align-top'),
+  alignSelectionBottom: () => applySelectionLayout('align-bottom'),
+  alignSelectionCenterHorizontally: () => applySelectionLayout('align-center-horizontal'),
+  alignSelectionCenterVertically: () => applySelectionLayout('align-center-vertical'),
+  distributeSelectionHorizontally: () => applySelectionLayout('distribute-horizontal'),
+  distributeSelectionVertically: () => applySelectionLayout('distribute-vertical'),
   moveSelectionForward: () => applyLayerChange('up'),
   moveSelectionBackward: () => applyLayerChange('down'),
   bringSelectionToFront: () => applyLayerChange('top'),
@@ -1137,6 +1300,16 @@ const handleContextMenuAction = (actionKey) => {
       break
     case 'ungroup':
       ungroupSelection()
+      break
+    case 'align-left':
+    case 'align-right':
+    case 'align-top':
+    case 'align-bottom':
+    case 'align-center-horizontal':
+    case 'align-center-vertical':
+    case 'distribute-horizontal':
+    case 'distribute-vertical':
+      applySelectionLayout(actionKey)
       break
     case 'layer-up':
       applyLayerChange('up')

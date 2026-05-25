@@ -53,6 +53,74 @@
           </template>
         </ar-dropdown>
 
+        <ar-dropdown @select="handleArrangeSelect" :popup-max-height="false">
+          <ar-button>
+            <ar-space class="flex justify-center items-center px-2">排列 <icon-down /></ar-space>
+          </ar-button>
+          <template #content>
+            <ar-doption value="align-left" :disabled="!props.editorState?.canAlignSelection">
+              <template #icon>
+                <img :src="alignLeftIcon" alt="" class="h-4 w-4 object-contain" />
+              </template>
+              左对齐
+            </ar-doption>
+            <ar-doption value="align-right" :disabled="!props.editorState?.canAlignSelection">
+              <template #icon>
+                <img :src="alignRightIcon" alt="" class="h-4 w-4 object-contain" />
+              </template>
+              右对齐
+            </ar-doption>
+            <ar-doption value="align-top" :disabled="!props.editorState?.canAlignSelection">
+              <template #icon>
+                <img :src="alignTopIcon" alt="" class="h-4 w-4 object-contain" />
+              </template>
+              顶部对齐
+            </ar-doption>
+            <ar-doption value="align-bottom" :disabled="!props.editorState?.canAlignSelection">
+              <template #icon>
+                <img :src="alignBottomIcon" alt="" class="h-4 w-4 object-contain" />
+              </template>
+              底部对齐
+            </ar-doption>
+            <ar-doption
+              value="align-center-horizontal"
+              :disabled="!props.editorState?.canAlignSelection"
+            >
+              <template #icon>
+                <img :src="alignHorizontallyIcon" alt="" class="h-4 w-4 object-contain" />
+              </template>
+              水平居中
+            </ar-doption>
+            <ar-doption
+              value="align-center-vertical"
+              :disabled="!props.editorState?.canAlignSelection"
+            >
+              <template #icon>
+                <img :src="alignVerticallyIcon" alt="" class="h-4 w-4 object-contain" />
+              </template>
+              垂直居中
+            </ar-doption>
+            <ar-doption
+              value="distribute-horizontal"
+              :disabled="!props.editorState?.canDistributeSelection"
+            >
+              <template #icon>
+                <img :src="distributeHorizontallyIcon" alt="" class="h-4 w-4 object-contain" />
+              </template>
+              等间距横向分布
+            </ar-doption>
+            <ar-doption
+              value="distribute-vertical"
+              :disabled="!props.editorState?.canDistributeSelection"
+            >
+              <template #icon>
+                <img :src="distributeVerticallyIcon" alt="" class="h-4 w-4 object-contain" />
+              </template>
+              等间距纵向分布
+            </ar-doption>
+          </template>
+        </ar-dropdown>
+
         <ar-dropdown @select="handleZoomSelect" :popup-max-height="false">
           <ar-button>
             <ar-space class="flex justify-center items-center px-2">
@@ -108,6 +176,14 @@ import { storeToRefs } from 'pinia'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import { IconDown, IconUndo, IconRedo } from '@arco-design/web-vue/es/icon'
+import alignBottomIcon from '@/assets/icons/align-bottom.svg'
+import alignHorizontallyIcon from '@/assets/icons/align-horizontally.svg'
+import alignLeftIcon from '@/assets/icons/align-left.svg'
+import alignRightIcon from '@/assets/icons/align-right.svg'
+import alignTopIcon from '@/assets/icons/align-top.svg'
+import alignVerticallyIcon from '@/assets/icons/align-vertically.svg'
+import distributeHorizontallyIcon from '@/assets/icons/distribute-horizontally.svg'
+import distributeVerticallyIcon from '@/assets/icons/distribute-vertically.svg'
 
 const canvasSettingVisible = defineModel('canvasSettingVisible', { default: false })
 
@@ -273,6 +349,35 @@ const handleEditSelect = (value) => {
       break
     case 'delete':
       props.editorActions?.deleteSelection?.()
+      break
+  }
+}
+
+const handleArrangeSelect = (value) => {
+  switch (value) {
+    case 'align-left':
+      props.editorActions?.alignSelectionLeft?.()
+      break
+    case 'align-right':
+      props.editorActions?.alignSelectionRight?.()
+      break
+    case 'align-top':
+      props.editorActions?.alignSelectionTop?.()
+      break
+    case 'align-bottom':
+      props.editorActions?.alignSelectionBottom?.()
+      break
+    case 'align-center-horizontal':
+      props.editorActions?.alignSelectionCenterHorizontally?.()
+      break
+    case 'align-center-vertical':
+      props.editorActions?.alignSelectionCenterVertically?.()
+      break
+    case 'distribute-horizontal':
+      props.editorActions?.distributeSelectionHorizontally?.()
+      break
+    case 'distribute-vertical':
+      props.editorActions?.distributeSelectionVertically?.()
       break
   }
 }
