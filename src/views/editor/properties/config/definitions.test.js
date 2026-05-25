@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getCanvasConfig, getNodeConfig } from './definitions.js'
+import { getCanvasConfig, getMultiNodeConfig, getNodeConfig } from './definitions.js'
 
 test('getCanvasConfig marks all canvas groups as basic section', () => {
   const groups = getCanvasConfig()
@@ -21,4 +21,41 @@ test('getNodeConfig keeps basic and data sections separate for bindable nodes', 
 
   assert.ok(groups.some((group) => group.section === 'basic'))
   assert.ok(groups.some((group) => group.section === 'data'))
+})
+
+test('getMultiNodeConfig keeps only shared basic fields for mixed selections', () => {
+  const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'konva-text' }])
+
+  assert.deepEqual(
+    groups.map((group) => ({
+      title: group.title,
+      keys: group.items.map((item) => item.key),
+    })),
+    [
+      {
+        title: '布局',
+        keys: ['x', 'y', 'rotation'],
+      },
+      {
+        title: '基础外观',
+        keys: ['opacity', 'properties.visible'],
+      },
+      {
+        title: '填充与描边',
+        keys: ['fill'],
+      },
+    ],
+  )
+})
+
+test('getMultiNodeConfig keeps shared style fields when all selected nodes support them', () => {
+  const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'konva-circle' }])
+
+  const styleGroup = groups.find((group) => group.title === '填充与描边')
+
+  assert.ok(styleGroup)
+  assert.deepEqual(
+    styleGroup.items.map((item) => item.key),
+    ['fill', 'stroke', 'strokeWidth'],
+  )
 })

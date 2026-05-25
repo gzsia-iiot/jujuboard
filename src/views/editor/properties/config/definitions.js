@@ -25,6 +25,8 @@ const PROPERTY_SECTIONS = {
   DATA: 'data',
 }
 
+const createItemSignature = (item = {}) => `${item.key}::${item.type}`
+
 const withSection = (groups, section) => {
   return groups.map((group) => ({
     ...group,
@@ -388,6 +390,35 @@ export const getNodeConfig = (node, options = {}) => {
   }
 
   return config
+}
+
+export const getMultiNodeConfig = (nodes = []) => {
+  const validNodes = nodes.filter(Boolean)
+  if (!validNodes.length) return []
+
+  const configs = validNodes.map((node) =>
+    getNodeConfig(node).filter((group) => group.section === PROPERTY_SECTIONS.BASIC),
+  )
+
+  const commonItemSignatures = configs.reduce((signatureSet, groups, index) => {
+    const groupSignatures = new Set(
+      groups.flatMap((group) => group.items.map((item) => createItemSignature(item))),
+    )
+
+    if (index === 0) {
+      return groupSignatures
+    }
+
+    return new Set([...signatureSet].filter((signature) => groupSignatures.has(signature)))
+  }, new Set())
+
+  console.log(configs)
+  return configs[0]
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => commonItemSignatures.has(createItemSignature(item))),
+    }))
+    .filter((group) => group.items.length > 0)
 }
 
 export const getGroupConfig = () => {

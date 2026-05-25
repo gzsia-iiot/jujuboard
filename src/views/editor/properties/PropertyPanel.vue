@@ -81,7 +81,12 @@ import { get, has, set } from 'lodash-es'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
-import { getNodeConfig, getGroupConfig, getCanvasConfig, EDITOR_TYPES } from './config/definitions'
+import {
+  getNodeConfig,
+  getMultiNodeConfig,
+  getCanvasConfig,
+  EDITOR_TYPES,
+} from './config/definitions'
 import { IconSettings, IconLayers, IconApps } from '@arco-design/web-vue/es/icon'
 
 // 导入编辑器组件
@@ -103,7 +108,11 @@ const selectedNodes = computed(() => {
   return selectedIds.value.map((id) => nodesStore.findNode(id)).filter(Boolean)
 })
 
+const isMultiSelection = computed(() => selectedNodes.value.length > 1)
+
 const isGroupMode = computed(() => !isEmpty.value && isExpandedGroupSelection.value)
+
+const isBatchMode = computed(() => !isEmpty.value && isMultiSelection.value)
 
 const selectedGroupIds = computed(() => {
   return [...new Set(selectedNodes.value.map((node) => node.groupId).filter(Boolean))]
@@ -131,7 +140,7 @@ const availableSections = computed(() => {
     return [{ key: 'basic', title: '基础' }]
   }
 
-  if (isGroupMode.value) {
+  if (isBatchMode.value) {
     return [{ key: 'basic', title: '基础' }]
   }
 
@@ -167,6 +176,14 @@ const panelHeader = computed(() => {
     }
   }
 
+  if (isBatchMode.value) {
+    return {
+      kind: 'element',
+      id: '',
+      summary: `已选 ${selectedNodes.value.length} 个元素`,
+    }
+  }
+
   if (selectedGroupIds.value.length > 0) {
     return {
       kind: 'element',
@@ -186,11 +203,12 @@ const panelHeader = computed(() => {
 const panelTitle = computed(() => {
   if (isEmpty.value) return '画布设置'
   if (isGroupMode.value) return '组'
+  if (isBatchMode.value) return '批量编辑'
   return selectedNode.value?.name || '元素属性'
 })
 
 const groupBounds = computed(() => {
-  if (!isGroupMode.value || !selectedNodes.value.length) {
+  if (!isBatchMode.value || !selectedNodes.value.length) {
     return null
   }
 
@@ -213,8 +231,8 @@ const currentConfig = computed(() => {
     return getCanvasConfig()
   }
 
-  if (isGroupMode.value) {
-    return getGroupConfig()
+  if (isBatchMode.value) {
+    return getMultiNodeConfig(selectedNodes.value)
   }
 
   return getNodeConfig(selectedNode.value)
@@ -225,15 +243,15 @@ const visibleGroups = computed(() => {
 })
 
 const showBindingsPanel = computed(() => {
-  return !isGroupMode.value && activeSection.value === 'data' && Boolean(selectedNode.value)
+  return !isBatchMode.value && activeSection.value === 'data' && Boolean(selectedNode.value)
 })
 
 const showEventPanel = computed(() => {
-  return !isGroupMode.value && activeSection.value === 'event' && Boolean(selectedNode.value)
+  return !isBatchMode.value && activeSection.value === 'event' && Boolean(selectedNode.value)
 })
 
 const showActionPanel = computed(() => {
-  return !isGroupMode.value && activeSection.value === 'action' && Boolean(selectedNode.value)
+  return !isBatchMode.value && activeSection.value === 'action' && Boolean(selectedNode.value)
 })
 
 const hasSectionContent = computed(() => {
@@ -297,8 +315,8 @@ const getValue = (item) => {
     return get(stateObj, path.join('.'))
   }
 
-  if (isGroupMode.value) {
-    return getGroupValue(item.key)
+  if (isBatchMode.value) {
+    return getBatchValue(item.key)
   }
 
   return get(selectedNode.value, item.key)
@@ -317,8 +335,8 @@ const updateValue = (item, value) => {
     return
   }
 
-  if (isGroupMode.value) {
-    applyGroupUpdates(buildGroupUpdates(item.key, value), false)
+  if (isBatchMode.value) {
+    applyBatchUpdates(buildBatchUpdates(item.key, value), false)
     return
   }
 
@@ -331,8 +349,8 @@ const commitChange = (item, value) => {
     return
   }
 
-  if (isGroupMode.value) {
-    applyGroupUpdates(buildGroupUpdates(item.key, value), true)
+  if (isBatchMode.value) {
+    applyBatchUpdates(buildBatchUpdates(item.key, value), true)
     return
   }
 
@@ -355,7 +373,7 @@ const getSharedValue = (nodes, key) => {
   return restNodes.every((node) => get(node, key) === firstValue) ? firstValue : undefined
 }
 
-const canApplyGroupKeyToNode = (node, key) => {
+const canApplyBatchKeyToNode = (node, key) => {
   if (!node) return false
 
   if (
@@ -371,8 +389,8 @@ const canApplyGroupKeyToNode = (node, key) => {
   return has(node, key)
 }
 
-const getGroupValue = (key) => {
-  if (!isGroupMode.value) return undefined
+const getBatchValue = (key) => {
+  if (!isBatchMode.value) return undefined
 
   if (key === 'x' || key === 'y') {
     return groupBounds.value?.[key]
@@ -381,8 +399,8 @@ const getGroupValue = (key) => {
   return getSharedValue(selectedNodes.value, key)
 }
 
-const buildGroupUpdates = (key, value) => {
-  if (!isGroupMode.value || !selectedNodes.value.length) {
+const buildBatchUpdates = (key, value) => {
+  if (!isBatchMode.value || !selectedNodes.value.length) {
     return []
   }
 
@@ -407,14 +425,14 @@ const buildGroupUpdates = (key, value) => {
   }
 
   return selectedNodes.value
-    .filter((node) => canApplyGroupKeyToNode(node, key))
+    .filter((node) => canApplyBatchKeyToNode(node, key))
     .map((node) => ({
       id: node.id,
       newProps: buildUpdateObj(key, value),
     }))
 }
 
-const applyGroupUpdates = (updates, withHistory) => {
+const applyBatchUpdates = (updates, withHistory) => {
   if (!updates.length) {
     return
   }

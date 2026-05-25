@@ -74,3 +74,29 @@ test('UpdateNodesCommand updates multiple nodes and restores previous values on 
     { id: 'node-2', locked: false, groupId: undefined },
   ])
 })
+
+test('UpdateNodesCommand restores nested property objects after batch visibility changes', () => {
+  const nodeManager = createNodeManager([
+    { id: 'node-1', properties: { visible: true, locked: false } },
+    { id: 'node-2', properties: { visible: true, locked: false } },
+  ])
+
+  const command = new UpdateNodesCommand(nodeManager, [
+    { id: 'node-1', newProps: { properties: { visible: false } } },
+    { id: 'node-2', newProps: { properties: { visible: false } } },
+  ])
+
+  command.execute()
+
+  assert.deepEqual(nodeManager.nodes, [
+    { id: 'node-1', properties: { visible: false } },
+    { id: 'node-2', properties: { visible: false } },
+  ])
+
+  command.undo()
+
+  assert.deepEqual(nodeManager.nodes, [
+    { id: 'node-1', properties: { visible: true, locked: false } },
+    { id: 'node-2', properties: { visible: true, locked: false } },
+  ])
+})
