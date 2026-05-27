@@ -25,7 +25,7 @@
       </div>
 
       <div
-        v-if="pointerGuide.visible && pointerGuide.showVertical"
+        v-if="feedbackVisibility.showPointerVertical"
         class="ruler-indicator ruler-indicator-horizontal"
         :class="{ active: isGuideHighlighted }"
         :style="{ left: `${pointerGuide.viewportX}px` }"
@@ -57,7 +57,7 @@
       </div>
 
       <div
-        v-if="pointerGuide.visible && pointerGuide.showHorizontal"
+        v-if="feedbackVisibility.showPointerHorizontal"
         class="ruler-indicator ruler-indicator-vertical"
         :class="{ active: isGuideHighlighted }"
         :style="{ top: `${pointerGuide.viewportY}px` }"
@@ -100,6 +100,15 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  feedbackVisibility: {
+    type: Object,
+    default: () => ({
+      showPointerVertical: false,
+      showPointerHorizontal: false,
+      showSnapGuides: false,
+      showSelectionBox: false,
+    }),
+  },
   isGuideHighlighted: {
     type: Boolean,
     default: false,
@@ -116,13 +125,25 @@ const pointerGuideLabel = computed(() => ({
   y: formatIndicatorLabel(props.pointerGuide.yLabel, props.pointerGuide.canvasY),
 }))
 
-const horizontalSnapGuides = computed(() =>
-  props.snapGuides.filter((guide) => guide.axis === 'x' && Number.isFinite(guide.viewportPosition)),
-)
+const horizontalSnapGuides = computed(() => {
+  if (!props.feedbackVisibility.showSnapGuides) {
+    return []
+  }
 
-const verticalSnapGuides = computed(() =>
-  props.snapGuides.filter((guide) => guide.axis === 'y' && Number.isFinite(guide.viewportPosition)),
-)
+  return props.snapGuides.filter(
+    (guide) => guide.axis === 'x' && Number.isFinite(guide.viewportPosition),
+  )
+})
+
+const verticalSnapGuides = computed(() => {
+  if (!props.feedbackVisibility.showSnapGuides) {
+    return []
+  }
+
+  return props.snapGuides.filter(
+    (guide) => guide.axis === 'y' && Number.isFinite(guide.viewportPosition),
+  )
+})
 
 const getNiceRulerStep = (rawStep) => {
   if (!Number.isFinite(rawStep) || rawStep <= 0) {
@@ -197,7 +218,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
 .ruler-layer {
   position: absolute;
   inset: 0;
-  z-index: 30;
+  z-index: var(--editor-feedback-ruler-z, 30);
 }
 
 .ruler-corner {
@@ -206,14 +227,14 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: 0;
   width: 24px;
   height: 24px;
-  background: rgba(71, 85, 105, 0.96);
-  border-right: 1px solid rgba(203, 213, 225, 0.24);
-  border-bottom: 1px solid rgba(203, 213, 225, 0.24);
+  background: var(--editor-feedback-ruler-surface, rgba(71, 85, 105, 0.96));
+  border-right: 1px solid var(--editor-feedback-ruler-border, rgba(203, 213, 225, 0.24));
+  border-bottom: 1px solid var(--editor-feedback-ruler-border, rgba(203, 213, 225, 0.24));
 }
 
 .ruler-track {
   position: absolute;
-  background: rgba(71, 85, 105, 0.96);
+  background: var(--editor-feedback-ruler-surface, rgba(71, 85, 105, 0.96));
   color: #f1f5f9;
   overflow: hidden;
 }
@@ -223,7 +244,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: v-bind('`${rulerSize}px`');
   right: 0;
   height: v-bind('`${rulerSize}px`');
-  border-bottom: 1px solid rgba(203, 213, 225, 0.24);
+  border-bottom: 1px solid var(--editor-feedback-ruler-border, rgba(203, 213, 225, 0.24));
 }
 
 .ruler-track-vertical {
@@ -231,7 +252,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: 0;
   bottom: 0;
   width: v-bind('`${rulerSize}px`');
-  border-right: 1px solid rgba(203, 213, 225, 0.24);
+  border-right: 1px solid var(--editor-feedback-ruler-border, rgba(203, 213, 225, 0.24));
 }
 
 .ruler-tick-wrapper {
@@ -263,7 +284,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   width: 1px;
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(14, 165, 233, 0.52) 0 6px,
+    rgba(var(--editor-feedback-line-rgb, 14, 165, 233), 0.52) 0 6px,
     transparent 6px 10px
   );
 }
@@ -274,7 +295,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   height: 1px;
   background-image: repeating-linear-gradient(
     to right,
-    rgba(14, 165, 233, 0.52) 0 6px,
+    rgba(var(--editor-feedback-line-rgb, 14, 165, 233), 0.52) 0 6px,
     transparent 6px 10px
   );
 }
@@ -283,8 +304,8 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   position: absolute;
   padding: 2px 4px;
   border-radius: 999px;
-  background: rgba(8, 145, 178, 0.95);
-  color: #ecfeff;
+  background: rgba(var(--editor-feedback-chip-rgb, 8, 145, 178), 0.95);
+  color: var(--editor-feedback-chip-text, #ecfeff);
   font-size: 10px;
   line-height: 1;
   white-space: nowrap;
@@ -315,7 +336,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   width: 1px;
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(59, 130, 246, 0.28) 0 6px,
+    rgba(var(--editor-feedback-line-rgb, 59, 130, 246), 0.28) 0 6px,
     transparent 6px 11px
   );
 }
@@ -326,7 +347,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   height: 1px;
   background-image: repeating-linear-gradient(
     to right,
-    rgba(59, 130, 246, 0.28) 0 6px,
+    rgba(var(--editor-feedback-line-rgb, 59, 130, 246), 0.28) 0 6px,
     transparent 6px 11px
   );
 }
@@ -334,7 +355,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
 .ruler-indicator-horizontal.active {
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(37, 99, 235, 0.42) 0 6px,
+    rgba(var(--editor-feedback-line-strong-rgb, 37, 99, 235), 0.42) 0 6px,
     transparent 6px 11px
   );
 }
@@ -342,7 +363,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
 .ruler-indicator-vertical.active {
   background-image: repeating-linear-gradient(
     to right,
-    rgba(37, 99, 235, 0.42) 0 6px,
+    rgba(var(--editor-feedback-line-strong-rgb, 37, 99, 235), 0.42) 0 6px,
     transparent 6px 11px
   );
 }
@@ -351,8 +372,8 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   position: absolute;
   padding: 2px 4px;
   border-radius: 4px;
-  background: rgba(37, 99, 235, 0.9);
-  color: #ffffff;
+  background: rgba(var(--editor-feedback-chip-rgb, 37, 99, 235), 0.9);
+  color: var(--editor-feedback-chip-text, #ffffff);
   font-size: 10px;
   line-height: 1;
 }
@@ -369,7 +390,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
 
 .ruler-tick {
   position: absolute;
-  background: rgba(241, 245, 249, 0.76);
+  background: var(--editor-feedback-ruler-tick, rgba(241, 245, 249, 0.76));
   opacity: 0.74;
 }
 
@@ -411,7 +432,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   position: absolute;
   font-size: 10px;
   line-height: 1;
-  color: #f8fafc;
+  color: var(--editor-feedback-ruler-label, #f8fafc);
   white-space: nowrap;
   font-weight: 500;
 }

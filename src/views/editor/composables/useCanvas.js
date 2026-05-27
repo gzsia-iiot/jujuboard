@@ -1,7 +1,7 @@
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
-import { getSnapThresholdForScale } from './snapGuides.js'
+import { EDITOR_VISUAL_DEFAULTS } from './feedbackVisuals.js'
 
 /**
  * 编辑器画布的唯一控制入口。
@@ -71,16 +71,17 @@ export function useCanvas(getStage) {
 
   const getGridPatternStyle = (scaleValue) => {
     const minorGridSize = GRID_SIZE * scaleValue
-    const majorGridSize = minorGridSize * 5
-    const baseGridColor = settingsStore.themeSettings.gridColor || '#cbd5e1'
+    const majorGridSize = minorGridSize * 8
+    const baseGridColor =
+      settingsStore.themeSettings.gridColor || EDITOR_VISUAL_DEFAULTS.gridBaseColor
 
     if (majorGridSize < 10) {
       return null
     }
 
-    const showMinorGrid = minorGridSize >= 8
-    const majorGridColor = withAlpha(baseGridColor, minorGridSize >= 16 ? 0.7 : 0.58)
-    const minorGridColor = withAlpha(baseGridColor, minorGridSize >= 16 ? 0.34 : 0.24)
+    const showMinorGrid = minorGridSize >= 14
+    const majorGridColor = withAlpha(baseGridColor, minorGridSize >= 20 ? 0.66 : 0.52)
+    const minorGridColor = withAlpha(baseGridColor, minorGridSize >= 20 ? 0.22 : 0.14)
 
     if (!showMinorGrid) {
       return {

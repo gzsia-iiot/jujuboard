@@ -1,7 +1,7 @@
 <template>
   <ar-layout class="w-screen h-screen">
     <ar-layout-header class="h-10">
-      <div class="w-full h-full flex justify-between items-center px-2 bg-gray-50">
+      <div class="w-full h-full flex justify-between items-center px-2 bg-white shadow-blue-300">
         <HeaderLeft></HeaderLeft>
         <ToolBar
           v-model:canvasSettingVisible="canvasSettingVisible"
@@ -22,6 +22,7 @@
         <div
           ref="canvasContainer"
           class="w-full h-full overflow-hidden relative canvas-container"
+          :style="feedbackStyleVars"
           :class="{
             'drag-over': isDragOver,
             'node-dragging': isNodeDragging,
@@ -49,6 +50,7 @@
             :viewport-state="viewportState"
             :pointer-guide="pointerGuide"
             :snap-guides="dragSnapGuides"
+            :feedback-visibility="visualFeedbackVisibility"
             :is-guide-highlighted="isGuideHighlighted"
           />
 
@@ -56,27 +58,27 @@
             <div class="canvas-background" :style="[canvasAreaStyle, canvasBackgroundStyle]"></div>
 
             <div
-              v-if="hasVisibleRulers && pointerGuide.visible && pointerGuide.showVertical"
+              v-if="hasVisibleRulers && visualFeedbackVisibility.showPointerVertical"
               class="pointer-guide pointer-guide-vertical"
               :class="{ active: isGuideHighlighted }"
               :style="{ left: `${pointerGuide.viewportX}px` }"
             ></div>
 
             <div
-              v-if="hasVisibleRulers && pointerGuide.visible && pointerGuide.showHorizontal"
+              v-if="hasVisibleRulers && visualFeedbackVisibility.showPointerHorizontal"
               class="pointer-guide pointer-guide-horizontal"
               :class="{ active: isGuideHighlighted }"
               :style="{ top: `${pointerGuide.viewportY}px` }"
             ></div>
 
             <div
-              v-if="selectionBox.active"
+              v-if="visualFeedbackVisibility.showSelectionBox"
               class="absolute selection-box"
               :style="selectionBoxStyle"
             ></div>
 
             <div
-              v-for="guide in dragSnapGuides"
+              v-for="guide in visibleDragSnapGuides"
               :key="guide.key"
               class="guide-line"
               :class="guide.axis === 'x' ? 'vertical' : 'horizontal'"
@@ -190,6 +192,11 @@ import {
   findNearestSnapGuide,
   getSnapThresholdForScale,
 } from './composables/snapGuides.js'
+import {
+  createFeedbackStyleVars,
+  resolveFeedbackMode,
+  resolveFeedbackVisibility,
+} from './composables/feedbackVisuals.js'
 import Transformer from './components/Transformer.vue'
 import ToolBar from './components/header-panel/ToolBar.vue'
 import RulerOverlay from './components/RulerOverlay.vue'
@@ -545,6 +552,24 @@ const stageConfig = computed(() => {
 const showCanvasInfo = computed(() => canvasState.showCanvasInfo)
 const isGuideHighlighted = computed(() => selectionBox.value.active || isNodeDragging.value)
 const shouldShowSelectionGuide = computed(() => selectionBox.value.active)
+const visualFeedbackMode = computed(() =>
+  resolveFeedbackMode({
+    selectionBoxActive: selectionBox.value.active,
+    nodeDragging: isNodeDragging.value,
+    snapGuideCount: dragSnapGuides.value.length,
+  }),
+)
+const visualFeedbackVisibility = computed(() =>
+  resolveFeedbackVisibility({
+    mode: visualFeedbackMode.value,
+    pointerGuide: pointerGuide.value,
+    snapGuides: dragSnapGuides.value,
+  }),
+)
+const feedbackStyleVars = computed(() => createFeedbackStyleVars(visualFeedbackMode.value))
+const visibleDragSnapGuides = computed(() =>
+  visualFeedbackVisibility.value.showSnapGuides ? dragSnapGuides.value : [],
+)
 
 const clearDragSnapGuides = () => {
   dragSnapGuides.value = []
@@ -2122,10 +2147,10 @@ onUnmounted(() => {
 
 /* 选择框样式 */
 .selection-box {
-  border: 1px dashed #3b82f6;
-  background-color: rgba(59, 130, 246, 0.1);
+  border: 1px dashed rgba(var(--editor-feedback-selection-rgb, 59, 130, 246), 0.95);
+  background-color: rgba(var(--editor-feedback-selection-rgb, 59, 130, 246), 0.1);
   pointer-events: none;
-  z-index: 20;
+  z-index: var(--editor-feedback-selection-z, 20);
 }
 
 .stage-viewport {
@@ -2136,7 +2161,7 @@ onUnmounted(() => {
 .pointer-guide {
   position: absolute;
   pointer-events: none;
-  z-index: 18;
+  z-index: var(--editor-feedback-pointer-z, 21);
   opacity: 0.7;
 }
 
@@ -2150,7 +2175,7 @@ onUnmounted(() => {
   width: 1px;
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(59, 130, 246, 0.28) 0 6px,
+    rgba(var(--editor-feedback-line-rgb, 59, 130, 246), 0.28) 0 6px,
     transparent 6px 11px
   );
 }
@@ -2161,7 +2186,7 @@ onUnmounted(() => {
   height: 1px;
   background-image: repeating-linear-gradient(
     to right,
-    rgba(59, 130, 246, 0.28) 0 6px,
+    rgba(var(--editor-feedback-line-rgb, 59, 130, 246), 0.28) 0 6px,
     transparent 6px 11px
   );
 }
@@ -2169,7 +2194,7 @@ onUnmounted(() => {
 .pointer-guide-vertical.active {
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(37, 99, 235, 0.42) 0 6px,
+    rgba(var(--editor-feedback-line-strong-rgb, 37, 99, 235), 0.42) 0 6px,
     transparent 6px 11px
   );
 }
@@ -2177,7 +2202,7 @@ onUnmounted(() => {
 .pointer-guide-horizontal.active {
   background-image: repeating-linear-gradient(
     to right,
-    rgba(37, 99, 235, 0.42) 0 6px,
+    rgba(var(--editor-feedback-line-strong-rgb, 37, 99, 235), 0.42) 0 6px,
     transparent 6px 11px
   );
 }
@@ -2225,7 +2250,7 @@ onUnmounted(() => {
 .guide-line {
   position: absolute;
   pointer-events: none;
-  z-index: 19;
+  z-index: var(--editor-feedback-guide-z, 22);
   opacity: 0.92;
 }
 
@@ -2234,7 +2259,7 @@ onUnmounted(() => {
   width: 100%;
   background-image: repeating-linear-gradient(
     to right,
-    rgba(14, 165, 233, 0.52) 0 6px,
+    rgba(var(--editor-feedback-line-rgb, 14, 165, 233), 0.52) 0 6px,
     transparent 6px 10px
   );
 }
@@ -2244,7 +2269,7 @@ onUnmounted(() => {
   height: 100%;
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(14, 165, 233, 0.52) 0 6px,
+    rgba(var(--editor-feedback-line-rgb, 14, 165, 233), 0.52) 0 6px,
     transparent 6px 10px
   );
 }
@@ -2253,8 +2278,8 @@ onUnmounted(() => {
   position: absolute;
   padding: 2px 6px;
   border-radius: 999px;
-  background: rgba(8, 145, 178, 0.95);
-  color: #ecfeff;
+  background: rgba(var(--editor-feedback-chip-rgb, 8, 145, 178), 0.95);
+  color: var(--editor-feedback-chip-text, #ecfeff);
   font-size: 10px;
   line-height: 1;
   white-space: nowrap;
