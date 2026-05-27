@@ -16,6 +16,15 @@
       </div>
 
       <div
+        v-for="guide in horizontalSnapGuides"
+        :key="guide.key"
+        class="ruler-snap-marker ruler-snap-marker-horizontal"
+        :style="{ left: `${guide.viewportPosition}px` }"
+      >
+        <span class="ruler-snap-label">{{ guide.targetLabel || guide.label }}</span>
+      </div>
+
+      <div
         v-if="pointerGuide.visible && pointerGuide.showVertical"
         class="ruler-indicator ruler-indicator-horizontal"
         :class="{ active: isGuideHighlighted }"
@@ -36,6 +45,15 @@
         <span v-if="tick.label !== ''" class="ruler-label ruler-label-vertical">
           {{ tick.label }}
         </span>
+      </div>
+
+      <div
+        v-for="guide in verticalSnapGuides"
+        :key="guide.key"
+        class="ruler-snap-marker ruler-snap-marker-vertical"
+        :style="{ top: `${guide.viewportPosition}px` }"
+      >
+        <span class="ruler-snap-label">{{ guide.targetLabel || guide.label }}</span>
       </div>
 
       <div
@@ -78,16 +96,33 @@ const props = defineProps({
     type: Object,
     required: true,
   },
+  snapGuides: {
+    type: Array,
+    default: () => [],
+  },
   isGuideHighlighted: {
     type: Boolean,
     default: false,
   },
 })
 
+const formatIndicatorLabel = (label, value) => {
+  const roundedValue = Math.round(value || 0)
+  return label ? `${label} ${roundedValue}` : roundedValue
+}
+
 const pointerGuideLabel = computed(() => ({
-  x: Math.round(props.pointerGuide.canvasX || 0),
-  y: Math.round(props.pointerGuide.canvasY || 0),
+  x: formatIndicatorLabel(props.pointerGuide.xLabel, props.pointerGuide.canvasX),
+  y: formatIndicatorLabel(props.pointerGuide.yLabel, props.pointerGuide.canvasY),
 }))
+
+const horizontalSnapGuides = computed(() =>
+  props.snapGuides.filter((guide) => guide.axis === 'x' && Number.isFinite(guide.viewportPosition)),
+)
+
+const verticalSnapGuides = computed(() =>
+  props.snapGuides.filter((guide) => guide.axis === 'y' && Number.isFinite(guide.viewportPosition)),
+)
 
 const getNiceRulerStep = (rawStep) => {
   if (!Number.isFinite(rawStep) || rawStep <= 0) {
@@ -214,6 +249,55 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: 0;
   right: 0;
   height: 1px;
+}
+
+.ruler-snap-marker {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+.ruler-snap-marker-horizontal {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(14, 165, 233, 0.52) 0 6px,
+    transparent 6px 10px
+  );
+}
+
+.ruler-snap-marker-vertical {
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(14, 165, 233, 0.52) 0 6px,
+    transparent 6px 10px
+  );
+}
+
+.ruler-snap-label {
+  position: absolute;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: rgba(8, 145, 178, 0.95);
+  color: #ecfeff;
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ruler-snap-marker-horizontal .ruler-snap-label {
+  top: 13px;
+  left: 4px;
+}
+
+.ruler-snap-marker-vertical .ruler-snap-label {
+  top: 4px;
+  left: 2px;
 }
 
 .ruler-indicator {

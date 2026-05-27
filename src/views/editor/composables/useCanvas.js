@@ -1,6 +1,7 @@
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
+import { getSnapThresholdForScale } from './snapGuides.js'
 
 /**
  * 编辑器画布的唯一控制入口。

@@ -20,6 +20,7 @@ const DEFAULT_NODE_PROPS = {
   opacity: 1,
   scaleX: 1,
   scaleY: 1,
+  locked: false,
   properties: { visible: true },
   events: [],
   actions: [],
@@ -95,11 +96,21 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
   // 基础查询
   const findNode = (id) => nodes.value.find((n) => n.id === id)
   const findNodeIndex = (id) => nodes.value.findIndex((n) => n.id === id)
+  const isNodeLocked = (nodeOrId) => {
+    const node = typeof nodeOrId === 'string' ? findNode(nodeOrId) : nodeOrId
+    return Boolean(node?.locked)
+  }
 
   // 计算属性
   const nodeCount = computed(() => nodes.value.length)
   const hasNodes = computed(() => nodeCount.value > 0)
   const nodeIds = computed(() => nodes.value.map((n) => n.id))
+  const lockedNodeIds = computed(() =>
+    nodes.value.filter((node) => isNodeLocked(node)).map((n) => n.id),
+  )
+  const unlockedNodeIds = computed(() =>
+    nodes.value.filter((node) => !isNodeLocked(node)).map((node) => node.id),
+  )
 
   // 基础节点操作
   const createNode = (element, position) =>
@@ -280,6 +291,8 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     nodeCount,
     hasNodes,
     nodeIds,
+    lockedNodeIds,
+    unlockedNodeIds,
     canUndo,
     canRedo,
     hasUnsavedChanges,
@@ -292,6 +305,7 @@ export const useEditorNodesStore = defineStore('editor-nodes', () => {
     removeNode,
     findNode,
     getNode: findNode, // 兼容性别名
+    isNodeLocked,
     clearAllNodes,
     importNodes,
 

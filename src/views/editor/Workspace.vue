@@ -48,6 +48,7 @@
             :container-height="editorViewportState.height"
             :viewport-state="viewportState"
             :pointer-guide="pointerGuide"
+            :snap-guides="dragSnapGuides"
             :is-guide-highlighted="isGuideHighlighted"
           />
 
@@ -73,6 +74,25 @@
               class="absolute selection-box"
               :style="selectionBoxStyle"
             ></div>
+
+            <div
+              v-for="guide in dragSnapGuides"
+              :key="guide.key"
+              class="guide-line"
+              :class="guide.axis === 'x' ? 'vertical' : 'horizontal'"
+              :style="
+                guide.axis === 'x'
+                  ? { left: `${guide.viewportPosition}px` }
+                  : { top: `${guide.viewportPosition}px` }
+              "
+            >
+              <span
+                class="guide-line-label"
+                :class="guide.axis === 'x' ? 'vertical' : 'horizontal'"
+              >
+                {{ guide.label }}
+              </span>
+            </div>
 
             <!-- Canvas bounds indicator -->
             <!-- <div
@@ -165,6 +185,11 @@ import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
 import { useRealtimeDataStore } from '@/store/modules/useRealtimeData'
 import { useEditorShortcuts } from './composables/useEditorShortcuts'
 import { useCanvas } from './composables/useCanvas.js'
+import {
+  createBoundsSnapStops,
+  findNearestSnapGuide,
+  getSnapThresholdForScale,
+} from './composables/snapGuides.js'
 import Transformer from './components/Transformer.vue'
 import ToolBar from './components/header-panel/ToolBar.vue'
 import RulerOverlay from './components/RulerOverlay.vue'
@@ -188,8 +213,9 @@ const {
   removeNodesWithHistory,
   changeNodeLayerWithHistory,
   findNode,
+  isNodeLocked,
 } = nodeStore
-const { nodeList } = storeToRefs(nodeStore)
+const { nodeList, unlockedNodeIds } = storeToRefs(nodeStore)
 
 // 使用选区 store
 const selectionStore = useEditorSelectionStore()
@@ -222,7 +248,7 @@ const selectionBox = ref({
   currentClient: { x: 0, y: 0 },
 })
 const suppressStageClick = ref(false)
-const pointerGuide = ref({
+const createEmptyPointerGuide = () => ({
   visible: false,
   showVertical: true,
   showHorizontal: true,
@@ -230,12 +256,18 @@ const pointerGuide = ref({
   viewportY: 0,
   canvasX: 0,
   canvasY: 0,
+  xLabel: '',
+  yLabel: '',
+  mode: 'pointer',
 })
+const pointerGuide = ref(createEmptyPointerGuide())
+const dragSnapGuides = ref([])
 const multiDragState = ref({
   active: false,
   leadNodeId: null,
   leadStart: { x: 0, y: 0 },
   initialPositions: {},
+  initialBounds: null,
 })
 const viewportState = ref({
   x: 0,
@@ -289,15 +321,25 @@ const getExpandedNodeIds = (ids = []) => {
 
 const isDirectSelectionMode = () => selectionMode.value === 'direct'
 
-const resolveSelectionIds = (ids = [], options = {}) => {
+const normalizeSelectableIds = (ids = [], options = {}) => {
   const normalizedIds = [...new Set(ids.filter(Boolean))]
+
+  if (options.allowLocked) {
+    return normalizedIds
+  }
+
+  return normalizedIds.filter((id) => !isNodeLocked(id))
+}
+
+const resolveSelectionIds = (ids = [], options = {}) => {
+  const normalizedIds = normalizeSelectableIds(ids, options)
   if (!normalizedIds.length) return []
 
   if (options.direct ?? isDirectSelectionMode()) {
     return normalizedIds
   }
 
-  return getExpandedNodeIds(normalizedIds)
+  return normalizeSelectableIds(getExpandedNodeIds(normalizedIds), options)
 }
 
 const sortNodeIdsByLayer = (ids = [], order = 'asc') => {
@@ -311,7 +353,10 @@ const sortNodeIdsByLayer = (ids = [], order = 'asc') => {
 
 const setSelectedNodeIds = (ids = [], options = {}) => {
   const direct = Boolean(options.direct)
-  const nextSelectedIds = resolveSelectionIds(ids, { direct })
+  const nextSelectedIds = resolveSelectionIds(ids, {
+    direct,
+    allowLocked: options.allowLocked,
+  })
 
   selectionMode.value = direct ? 'direct' : 'expanded'
   selectionStore.setSelectedIds(nextSelectedIds)
@@ -451,6 +496,7 @@ const {
   centerCanvas,
   updateContainerSize,
   stageToCanvas,
+  canvasToStage,
   clampToCanvas,
   snapToGrid,
   MIN_SCALE,
@@ -500,11 +546,162 @@ const showCanvasInfo = computed(() => canvasState.showCanvasInfo)
 const isGuideHighlighted = computed(() => selectionBox.value.active || isNodeDragging.value)
 const shouldShowSelectionGuide = computed(() => selectionBox.value.active)
 
+const clearDragSnapGuides = () => {
+  dragSnapGuides.value = []
+}
+
+const setPointerGuide = (nextGuide = {}) => {
+  pointerGuide.value = {
+    ...createEmptyPointerGuide(),
+    ...nextGuide,
+  }
+}
+
 const clearPointerGuide = () => {
-  pointerGuide.value.visible = false
+  setPointerGuide()
+}
+
+const buildSnapLabel = (match) => `${match.source.label}对齐${match.target.label}`
+
+const buildGuideViewportPosition = (axis, canvasValue) => {
+  const stagePoint = canvasToStage(axis === 'x' ? canvasValue : 0, axis === 'y' ? canvasValue : 0)
+  return axis === 'x' ? stagePoint.x : stagePoint.y
+}
+
+const buildCanvasSnapCandidates = () => ({
+  x: createBoundsSnapStops(
+    {
+      x: 0,
+      y: 0,
+      width: Math.max(1, canvasState.width || 1),
+      height: 0,
+    },
+    'x',
+    {
+      kind: 'canvas',
+      labels: {
+        start: '画布左边缘',
+        center: '画布水平中心',
+        end: '画布右边缘',
+      },
+    },
+  ),
+  y: createBoundsSnapStops(
+    {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: Math.max(1, canvasState.height || 1),
+    },
+    'y',
+    {
+      kind: 'canvas',
+      labels: {
+        start: '画布上边缘',
+        center: '画布垂直中心',
+        end: '画布下边缘',
+      },
+    },
+  ),
+})
+
+const buildElementSnapCandidates = (excludeIds = []) => {
+  const mainLayer = getMainLayer()
+  if (!mainLayer) {
+    return { x: [], y: [] }
+  }
+
+  const excludedIdSet = new Set(excludeIds)
+
+  return nodeList.value.reduce(
+    (candidates, item) => {
+      if (excludedIdSet.has(item.id) || item.properties?.visible === false) {
+        return candidates
+      }
+
+      const node = mainLayer.findOne(`#${item.id}`)
+      const bounds = getNodeCanvasBounds(node)
+      if (!bounds) {
+        return candidates
+      }
+
+      const labelPrefix = item.name || item.component || '元素'
+      candidates.x.push(
+        ...createBoundsSnapStops(bounds, 'x', {
+          kind: 'element',
+          sourceId: item.id,
+          labels: {
+            start: `${labelPrefix} 左边缘`,
+            center: `${labelPrefix} 水平中心`,
+            end: `${labelPrefix} 右边缘`,
+          },
+        }),
+      )
+      candidates.y.push(
+        ...createBoundsSnapStops(bounds, 'y', {
+          kind: 'element',
+          sourceId: item.id,
+          labels: {
+            start: `${labelPrefix} 上边缘`,
+            center: `${labelPrefix} 垂直中心`,
+            end: `${labelPrefix} 下边缘`,
+          },
+        }),
+      )
+
+      return candidates
+    },
+    { x: [], y: [] },
+  )
+}
+
+const resolveDraggedBounds = (bounds, options = {}) => {
+  if (!bounds) {
+    return {
+      bounds: null,
+      matches: { x: null, y: null },
+    }
+  }
+
+  const threshold = getSnapThresholdForScale(viewportState.value.scale || 1)
+  const canvasCandidates = buildCanvasSnapCandidates()
+  const elementCandidates = buildElementSnapCandidates(options.excludeIds)
+  const xMatch = findNearestSnapGuide({
+    bounds,
+    axis: 'x',
+    threshold,
+    candidates: [...canvasCandidates.x, ...elementCandidates.x],
+  })
+  const yMatch = findNearestSnapGuide({
+    bounds,
+    axis: 'y',
+    threshold,
+    candidates: [...canvasCandidates.y, ...elementCandidates.y],
+  })
+
+  const nextBounds = {
+    ...bounds,
+    x: xMatch ? xMatch.snappedStart : bounds.x,
+    y: yMatch ? yMatch.snappedStart : bounds.y,
+  }
+  const clamped = clampToCanvas(nextBounds.x, nextBounds.y, nextBounds.width, nextBounds.height)
+
+  return {
+    bounds: {
+      ...nextBounds,
+      x: clamped.x,
+      y: clamped.y,
+    },
+    matches: {
+      x: xMatch,
+      y: yMatch,
+    },
+  }
 }
 
 const updatePointerGuide = (clientX, clientY, options = {}) => {
+  clearDragSnapGuides()
+
   if (!hasVisibleRulers.value) {
     clearPointerGuide()
     return
@@ -533,7 +730,7 @@ const updatePointerGuide = (clientX, clientY, options = {}) => {
 
   const canvasPoint = stageToCanvas(viewportX, viewportY)
 
-  pointerGuide.value = {
+  setPointerGuide({
     visible: true,
     showVertical: options.showVertical ?? true,
     showHorizontal: options.showHorizontal ?? true,
@@ -541,11 +738,12 @@ const updatePointerGuide = (clientX, clientY, options = {}) => {
     viewportY,
     canvasX: canvasPoint.x,
     canvasY: canvasPoint.y,
-  }
+  })
 }
 
 const updateNodeDragGuide = (node) => {
-  if (!hasVisibleRulers.value || !isNodeDragging.value || !node) {
+  if (!isNodeDragging.value || !node) {
+    clearDragSnapGuides()
     clearPointerGuide()
     return
   }
@@ -559,27 +757,40 @@ const updateNodeDragGuide = (node) => {
   updateBoundsDragGuide(bounds)
 }
 
-const updateBoundsDragGuide = (bounds) => {
-  if (!hasVisibleRulers.value || !isNodeDragging.value || !bounds) {
+const updateBoundsDragGuide = (bounds, options = {}) => {
+  if (!isNodeDragging.value || !bounds) {
+    clearDragSnapGuides()
     clearPointerGuide()
     return
   }
 
-  const stageScale = Math.max(0.0001, viewportState.value.scale || 1)
-  const viewportPoint = {
-    x: viewportState.value.x + bounds.x * stageScale,
-    y: viewportState.value.y + bounds.y * stageScale,
-  }
+  const matchedX = options.matches?.x || null
+  const matchedY = options.matches?.y || null
+  const canvasX = matchedX?.guideValue ?? bounds.x
+  const canvasY = matchedY?.guideValue ?? bounds.y
+  const viewportPoint = canvasToStage(canvasX, canvasY)
 
-  pointerGuide.value = {
-    visible: true,
+  dragSnapGuides.value = [matchedX, matchedY].filter(Boolean).map((match) => ({
+    key: `${match.axis}-${match.guideValue}-${match.target.label}`,
+    axis: match.axis,
+    viewportPosition: buildGuideViewportPosition(match.axis, match.guideValue),
+    canvasPosition: match.guideValue,
+    label: buildSnapLabel(match),
+    targetLabel: match.target.label,
+  }))
+
+  setPointerGuide({
+    visible: hasVisibleRulers.value,
     showVertical: true,
     showHorizontal: true,
     viewportX: viewportPoint.x,
     viewportY: viewportPoint.y,
-    canvasX: bounds.x,
-    canvasY: bounds.y,
-  }
+    canvasX,
+    canvasY,
+    xLabel: matchedX?.target.label || '',
+    yLabel: matchedY?.target.label || '',
+    mode: dragSnapGuides.value.length ? 'snap' : 'drag',
+  })
 }
 
 const updateSelectionDragGuide = () => {
@@ -614,12 +825,18 @@ const handleNodeClick = (event) => {
   event.cancelBubble = true // 阻止事件冒泡
 
   const nodeId = getEventNodeId(event)
+  const nodeRecord = findNode(nodeId)
 
   if (!nodeId) return
 
+  if (nodeRecord?.locked) {
+    setSelectedNodeIds([nodeId], { direct: true, allowLocked: true })
+    return
+  }
+
   if (event.evt?.shiftKey || event.evt?.metaKey || event.evt?.ctrlKey) {
     const groupedIds = resolveSelectionIds([nodeId])
-    const nextSelectedIds = new Set(selectedIds.value)
+    const nextSelectedIds = new Set(normalizeSelectableIds(selectedIds.value))
     const shouldSelect = !groupedIds.every((id) => nextSelectedIds.has(id))
 
     groupedIds.forEach((id) => {
@@ -644,6 +861,8 @@ const handleNodeDblClick = (event) => {
   if (!nodeId) return
 
   const nodeRecord = findNode(nodeId)
+  if (nodeRecord?.locked) return
+
   const activeSelectionIds = getSelectionNodeIds()
   const isExpandedGroupSelected =
     selectionPresentation.value.selectionScope === 'group' && activeSelectionIds.includes(nodeId)
@@ -734,6 +953,8 @@ const applyMarqueeSelection = () => {
   const selectionRect = getSelectionViewportRect()
   const hitIds = nodeList.value
     .filter((item) => {
+      if (isNodeLocked(item.id)) return false
+
       const node = mainLayer.findOne(`#${item.id}`)
       if (!node) return false
 
@@ -1140,9 +1361,9 @@ const pasteSelection = () => {
 }
 
 const selectAllNodes = () => {
-  if (!nodeList.value.length) return false
+  if (!unlockedNodeIds.value.length) return false
 
-  setSelectedNodeIds(nodeList.value.map((node) => node.id))
+  setSelectedNodeIds(unlockedNodeIds.value)
   return true
 }
 
@@ -1427,6 +1648,31 @@ const getNodeDragMetrics = (node) => {
   }
 }
 
+const applySingleNodeDragSnap = (node) => {
+  if (!node) {
+    return null
+  }
+
+  const { width, height, offsetX, offsetY } = getNodeDragMetrics(node)
+  const rawBounds = {
+    x: node.x() + offsetX,
+    y: node.y() + offsetY,
+    width,
+    height,
+  }
+  const resolved = resolveDraggedBounds(rawBounds, { excludeIds: [node.id()] })
+  if (!resolved.bounds) {
+    return null
+  }
+
+  node.position({
+    x: resolved.bounds.x - offsetX,
+    y: resolved.bounds.y - offsetY,
+  })
+  updateBoundsDragGuide(resolved.bounds, { matches: resolved.matches })
+  return resolved
+}
+
 const startMultiDrag = (leadNode) => {
   const initialPositions = getSelectedNodes().reduce((positions, node) => {
     positions[node.id()] = {
@@ -1444,6 +1690,7 @@ const startMultiDrag = (leadNode) => {
       y: leadNode.y(),
     },
     initialPositions,
+    initialBounds: getSelectionBounds(),
   }
 }
 
@@ -1455,15 +1702,33 @@ const updateMultiDrag = (leadNode) => {
   const deltaX = leadNode.x() - multiDragState.value.leadStart.x
   const deltaY = leadNode.y() - multiDragState.value.leadStart.y
 
-  getSelectedNodes().forEach((node) => {
-    if (node.id() === leadNode.id()) return
+  let appliedDeltaX = deltaX
+  let appliedDeltaY = deltaY
 
+  if (multiDragState.value.initialBounds) {
+    const resolved = resolveDraggedBounds(
+      {
+        ...multiDragState.value.initialBounds,
+        x: multiDragState.value.initialBounds.x + deltaX,
+        y: multiDragState.value.initialBounds.y + deltaY,
+      },
+      { excludeIds: getSelectionNodeIds() },
+    )
+
+    if (resolved.bounds) {
+      appliedDeltaX = resolved.bounds.x - multiDragState.value.initialBounds.x
+      appliedDeltaY = resolved.bounds.y - multiDragState.value.initialBounds.y
+      updateBoundsDragGuide(resolved.bounds, { matches: resolved.matches })
+    }
+  }
+
+  getSelectedNodes().forEach((node) => {
     const initial = multiDragState.value.initialPositions[node.id()]
     if (!initial) return
 
     node.position({
-      x: initial.x + deltaX,
-      y: initial.y + deltaY,
+      x: initial.x + appliedDeltaX,
+      y: initial.y + appliedDeltaY,
     })
   })
 
@@ -1488,6 +1753,7 @@ const finishMultiDrag = () => {
     leadNodeId: null,
     leadStart: { x: 0, y: 0 },
     initialPositions: {},
+    initialBounds: null,
   }
 }
 
@@ -1508,11 +1774,13 @@ const handleCanvasMouseUp = (event) => {
   if (shouldShowSelectionGuide.value) {
     updatePointerGuide(event.clientX, event.clientY, { clamp: true })
   } else {
+    clearDragSnapGuides()
     clearPointerGuide()
   }
 }
 
 const handleCanvasMouseLeave = () => {
+  clearDragSnapGuides()
   clearPointerGuide()
 }
 
@@ -1577,6 +1845,12 @@ const handleNodeDragstart = (e) => {
   const nodeId = getEventNodeId(e)
   if (!nodeId || !eventNode) return
 
+  if (isNodeLocked(nodeId)) {
+    eventNode.stopDrag?.()
+    setSelectedNodeIds([nodeId], { direct: true, allowLocked: true })
+    return
+  }
+
   if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
     stopMarqueeSelection()
     isNodeDragging.value = true
@@ -1604,11 +1878,10 @@ const handleNodeDragmove = (e) => {
 
   if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
     updateMultiDrag(eventNode)
-    updateSelectionDragGuide()
     return
   }
 
-  updateNodeDragGuide(eventNode)
+  applySingleNodeDragSnap(eventNode)
 }
 
 const handleNodeDragend = (e) => {
@@ -1619,6 +1892,7 @@ const handleNodeDragend = (e) => {
   if (selectedIds.value.length > 1 && selectionStore.isSelected(nodeId)) {
     isNodeDragging.value = false
     setStageCursor('')
+    clearDragSnapGuides()
     clearPointerGuide()
     finishMultiDrag()
     return
@@ -1626,27 +1900,15 @@ const handleNodeDragend = (e) => {
 
   isNodeDragging.value = false
   setStageCursor('')
+  clearDragSnapGuides()
   clearPointerGuide()
 
   // 使用带历史记录的更新节点方法
   if (nodeId) {
     let newX = eventNode.x()
     let newY = eventNode.y()
-    const { width, height, offsetX, offsetY } = getNodeDragMetrics(eventNode)
 
-    const clamped = clampToCanvas(newX + offsetX, newY + offsetY, width, height)
-    newX = clamped.x - offsetX
-    newY = clamped.y - offsetY
-
-    // 网格对齐
-    if (canvasState.snapToGrid) {
-      const snapped = snapToGrid(newX, newY)
-      newX = snapped.x
-      newY = snapped.y
-    }
-
-    // 无论是边界裁剪还是网格吸附，都先把最终位置写回当前 Konva 节点，
-    // 避免等待 store 同步重渲染时出现一次“跳动”。
+    // 先把最终位置写回当前 Konva 节点，避免等待 store 同步重渲染时出现一次跳动。
     eventNode.x(newX)
     eventNode.y(newY)
 
@@ -1962,19 +2224,50 @@ onUnmounted(() => {
 /* 辅助线样式 */
 .guide-line {
   position: absolute;
-  background-color: #3b82f6;
   pointer-events: none;
-  z-index: 1000;
+  z-index: 19;
+  opacity: 0.92;
 }
 
 .guide-line.horizontal {
   height: 1px;
   width: 100%;
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(14, 165, 233, 0.52) 0 6px,
+    transparent 6px 10px
+  );
 }
 
 .guide-line.vertical {
   width: 1px;
   height: 100%;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(14, 165, 233, 0.52) 0 6px,
+    transparent 6px 10px
+  );
+}
+
+.guide-line-label {
+  position: absolute;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(8, 145, 178, 0.95);
+  color: #ecfeff;
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.guide-line-label.vertical {
+  top: 8px;
+  left: 6px;
+}
+
+.guide-line-label.horizontal {
+  top: 6px;
+  left: 8px;
 }
 
 /* 画布性能优化 */

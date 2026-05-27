@@ -108,6 +108,8 @@ const selectedNodes = computed(() => {
   return selectedIds.value.map((id) => nodesStore.findNode(id)).filter(Boolean)
 })
 
+const hasLockedSelection = computed(() => selectedNodes.value.some((node) => node?.locked))
+
 const isMultiSelection = computed(() => selectedNodes.value.length > 1)
 
 const isGroupMode = computed(() => !isEmpty.value && isExpandedGroupSelection.value)
@@ -137,6 +139,10 @@ const isExpandedGroupSelection = computed(() => {
 
 const availableSections = computed(() => {
   if (isEmpty.value) {
+    return [{ key: 'basic', title: '基础' }]
+  }
+
+  if (hasLockedSelection.value) {
     return [{ key: 'basic', title: '基础' }]
   }
 
@@ -180,7 +186,9 @@ const panelHeader = computed(() => {
     return {
       kind: 'element',
       id: '',
-      summary: `已选 ${selectedNodes.value.length} 个元素`,
+      summary: hasLockedSelection.value
+        ? `已选 ${selectedNodes.value.length} 个元素（含锁定）`
+        : `已选 ${selectedNodes.value.length} 个元素`,
     }
   }
 
@@ -188,14 +196,14 @@ const panelHeader = computed(() => {
     return {
       kind: 'element',
       id: firstId.value?.slice(0, 8) || '',
-      summary: '',
+      summary: hasLockedSelection.value ? '已锁定' : '',
     }
   }
 
   return {
     kind: 'element',
     id: firstId.value?.slice(0, 8) || '',
-    summary: '',
+    summary: hasLockedSelection.value ? '已锁定' : '',
   }
 })
 
@@ -238,8 +246,18 @@ const currentConfig = computed(() => {
   return getNodeConfig(selectedNode.value)
 })
 
+const isLockToggleItem = (item) => item?.key === 'locked'
+
 const visibleGroups = computed(() => {
-  return currentConfig.value.filter((group) => group.section === activeSection.value)
+  return currentConfig.value
+    .filter((group) => group.section === activeSection.value)
+    .map((group) => ({
+      ...group,
+      items: group.items.map((item) => ({
+        ...item,
+        disabled: Boolean(item.disabled) || (hasLockedSelection.value && !isLockToggleItem(item)),
+      })),
+    }))
 })
 
 const showBindingsPanel = computed(() => {
@@ -324,6 +342,10 @@ const getValue = (item) => {
 
 // 更新值逻辑 (实时更新，不一定记历史)
 const updateValue = (item, value) => {
+  if (item.disabled) {
+    return
+  }
+
   if (isEmpty.value) {
     // 画布模式：直接更新 store 状态
     const [objName, ...path] = item.key.split('.')
@@ -345,6 +367,10 @@ const updateValue = (item, value) => {
 
 // 提交更改 (记历史)
 const commitChange = (item, value) => {
+  if (item.disabled) {
+    return
+  }
+
   if (isEmpty.value) {
     return
   }

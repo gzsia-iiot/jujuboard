@@ -14,6 +14,7 @@ test('getNodeConfig returns basic groups only for non-bindable nodes', () => {
 
   assert.ok(groups.length > 0)
   assert.ok(groups.every((group) => group.section === 'basic'))
+  assert.ok(groups.some((group) => group.items.some((item) => item.key === 'locked')))
 })
 
 test('getNodeConfig keeps basic and data sections separate for bindable nodes', () => {
@@ -38,7 +39,7 @@ test('getMultiNodeConfig keeps only shared basic fields for mixed selections', (
       },
       {
         title: '基础外观',
-        keys: ['opacity', 'properties.visible'],
+        keys: ['opacity', 'properties.visible', 'locked'],
       },
       {
         title: '填充与描边',
@@ -58,4 +59,13 @@ test('getMultiNodeConfig keeps shared style fields when all selected nodes suppo
     styleGroup.items.map((item) => item.key),
     ['fill', 'stroke', 'strokeWidth'],
   )
+})
+
+test('getMultiNodeConfig keeps locked as a shared status field', () => {
+  const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'konva-text' }])
+
+  const basicGroup = groups.find((group) => group.title === '基础外观')
+
+  assert.ok(basicGroup)
+  assert.ok(basicGroup.items.some((item) => item.key === 'locked'))
 })

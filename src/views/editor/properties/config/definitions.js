@@ -119,6 +119,7 @@ const commonProps = [
     items: [
       { label: '不透明度', key: 'opacity', type: EDITOR_TYPES.SLIDER, min: 0, max: 1, step: 0.01 },
       { label: '可见性', key: 'properties.visible', type: EDITOR_TYPES.SWITCH },
+      { label: '锁定', key: 'locked', type: EDITOR_TYPES.SWITCH },
     ],
   },
 ]
@@ -412,7 +413,6 @@ export const getMultiNodeConfig = (nodes = []) => {
     return new Set([...signatureSet].filter((signature) => groupSignatures.has(signature)))
   }, new Set())
 
-  console.log(configs)
   return configs[0]
     .map((group) => ({
       ...group,
