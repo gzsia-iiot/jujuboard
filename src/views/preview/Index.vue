@@ -10,28 +10,30 @@
       <div class="preview-state-detail">{{ loadError }}</div>
     </div>
 
-    <div v-else class="preview-scroll-shell">
-      <div class="preview-stage-shell" :style="stageShellStyle">
-        <div class="preview-canvas-background" :style="canvasBackgroundStyle"></div>
+    <div v-else ref="previewViewport" class="preview-scroll-shell" :style="canvasBackgroundStyle">
+      <div class="preview-stage-frame" :style="stageFrameStyle">
+        <div class="preview-stage-shell" :style="stageShellStyle">
+          <div class="preview-canvas-background" :style="canvasBackgroundStyle"></div>
 
-        <konva-stage ref="stage" :config="stageConfig">
-          <konva-layer>
-            <component
-              v-for="item in nodeList"
-              :is="item.component"
-              :key="item.id"
-              :config="getNodeRenderConfig(item)"
-              @click="handleNodeClick(item)"
-            ></component>
-          </konva-layer>
-        </konva-stage>
+          <konva-stage ref="stage" :config="stageConfig">
+            <konva-layer>
+              <component
+                v-for="item in nodeList"
+                :is="item.component"
+                :key="item.id"
+                :config="getNodeRenderConfig(item)"
+                @click="handleNodeClick(item)"
+              ></component>
+            </konva-layer>
+          </konva-stage>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTagCatalog } from '@/composables/useTagCatalog'
 import { createCommandGateway } from '@/runtime/commandGateway'
@@ -65,6 +67,16 @@ const currentDocument = ref(normalizeBoardDocument())
 const nodeList = ref([])
 const runtimeSnapshots = ref({})
 const runtimeTransportState = ref('idle')
+const previewViewport = ref(null)
+const previewViewportSize = ref({ width: 0, height: 0 })
+
+const PREVIEW_SHELL_PADDING = 0
+let resizeObserver = null
+
+const stopPreviewViewportObserver = () => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+}
 
 const normalizeEnvString = (value) => (typeof value === 'string' ? value.trim() : '')
 
@@ -186,6 +198,17 @@ const stageConfig = computed(() => ({
   height: canvasState.value.height,
 }))
 
+const previewScale = computed(() => {
+  const canvasWidth = Math.max(1, canvasState.value.width)
+  const canvasHeight = Math.max(1, canvasState.value.height)
+  const availableWidth = Math.max(1, previewViewportSize.value.width - PREVIEW_SHELL_PADDING * 2)
+  const availableHeight = Math.max(1, previewViewportSize.value.height - PREVIEW_SHELL_PADDING * 2)
+  const widthScale = availableWidth / canvasWidth
+  const heightScale = availableHeight / canvasHeight
+
+  return Math.min(widthScale, heightScale, 1)
+})
+
 const runtimeContext = computed(() =>
   createRuntimeContext({
     mode: 'preview',
@@ -206,9 +229,16 @@ const runtimeContext = computed(() =>
   }),
 )
 
+const stageFrameStyle = computed(() => ({
+  width: `${Math.round(canvasState.value.width * previewScale.value)}px`,
+  height: `${Math.round(canvasState.value.height * previewScale.value)}px`,
+}))
+
 const stageShellStyle = computed(() => ({
   width: `${canvasState.value.width}px`,
   height: `${canvasState.value.height}px`,
+  transform: `scale(${previewScale.value})`,
+  transformOrigin: 'top left',
 }))
 
 const canvasBackgroundStyle = computed(() => ({
@@ -220,6 +250,31 @@ const getNodeRenderConfig = (node) =>
 
 const handleNodeClick = async (node) => {
   await previewRuntime.dispatchNodeTrigger(node, 'click')
+}
+
+const updatePreviewViewportSize = () => {
+  const element = previewViewport.value
+  if (!element) {
+    previewViewportSize.value = { width: 0, height: 0 }
+    return
+  }
+
+  previewViewportSize.value = {
+    width: element.clientWidth,
+    height: element.clientHeight,
+  }
+}
+
+const syncPreviewViewportObserver = () => {
+  stopPreviewViewportObserver()
+  updatePreviewViewportSize()
+
+  if (typeof ResizeObserver !== 'undefined' && previewViewport.value) {
+    resizeObserver = new ResizeObserver(() => {
+      updatePreviewViewportSize()
+    })
+    resizeObserver.observe(previewViewport.value)
+  }
 }
 
 const dispatchScreenEnterEvents = async () => {
@@ -296,7 +351,18 @@ watch(
   { immediate: true },
 )
 
+watch(previewViewport, () => {
+  syncPreviewViewportObserver()
+})
+
+onMounted(() => {
+  window.addEventListener('resize', updatePreviewViewportSize)
+  syncPreviewViewportObserver()
+})
+
 onUnmounted(() => {
+  window.removeEventListener('resize', updatePreviewViewportSize)
+  stopPreviewViewportObserver()
   resetPreviewRuntimeState()
 })
 </script>
@@ -314,18 +380,20 @@ onUnmounted(() => {
 .preview-scroll-shell {
   min-width: 100%;
   min-height: 100%;
-  padding: 24px;
   box-sizing: border-box;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
+}
+
+.preview-stage-frame {
+  position: relative;
+  flex: 0 0 auto;
 }
 
 .preview-stage-shell {
   position: relative;
-  flex: 0 0 auto;
   overflow: hidden;
-  border-radius: 20px;
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
 }
 

@@ -178,6 +178,7 @@
 <script setup>
 import { ref, watch, onMounted, computed, nextTick, useTemplateRef, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRouter } from 'vue-router'
 import HeaderLeft from './components/header-panel/HeaderLeft.vue'
 import ComponentPanel from './component-panel/ComponentPanel.vue'
 import PropertyPanel from './properties/PropertyPanel.vue'
@@ -213,6 +214,7 @@ import { cloneNodeSnapshot } from './utils/cloneNodeSnapshot'
  */
 
 const nodeStore = useEditorNodesStore()
+const router = useRouter()
 const realtimeDataStore = useRealtimeDataStore()
 const {
   addNodeWithHistory,
@@ -1443,6 +1445,27 @@ const saveDocument = () => {
   return true
 }
 
+const openPreview = () => {
+  const screenId =
+    typeof documentMeta.value?.screenId === 'string' ? documentMeta.value.screenId.trim() : ''
+
+  saveBoardDocumentToRegistry(buildCurrentBoardDocument())
+
+  const previewTarget = router.resolve({
+    name: 'preview',
+    query: screenId ? { screenId } : undefined,
+  })
+
+  const previewWindow = window.open(previewTarget.href, '_blank', 'noopener')
+  if (!previewWindow) {
+    router.push(previewTarget)
+    return false
+  }
+
+  previewWindow.focus?.()
+  return true
+}
+
 const editorActionState = computed(() => ({
   hasSelection: hasSelection.value,
   selectionCount: getSelectedNodeRecords().length,
@@ -1491,6 +1514,7 @@ const editorActions = {
   undo: () => nodeStore.undo(),
   redo: () => nodeStore.redo(),
   save: saveDocument,
+  openPreview,
   copySelection,
   pasteSelection,
   duplicateSelection: applyDuplicateSelection,

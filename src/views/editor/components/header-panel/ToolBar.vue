@@ -149,6 +149,8 @@
     </div>
 
     <div class="flex items-center gap-2">
+      <ar-button size="small" type="primary" @click="handleOpenPreview">预览</ar-button>
+
       <ar-tooltip content="画布设置">
         <ar-button
           shape="circle"
@@ -395,6 +397,10 @@ const handleToggleFullscreen = () => {
 
 const handleToggleSettings = () => {
   canvasSettingVisible.value = !canvasSettingVisible.value
+}
+
+const handleOpenPreview = () => {
+  props.editorActions?.openPreview?.()
 }
 </script>
 }
