@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 
 import { normalizeDataBindings, resolveNodeBindings } from './propertyBindings.js'
 
-test('normalizeDataBindings converts legacy object binding to rule array', () => {
+test('normalizeDataBindings converts object binding to rule array', () => {
   const bindings = normalizeDataBindings({
-    variableKey: 'demo.temperature',
+    tagId: 'demo.temperature',
     fallbackValue: '--',
   })
 
@@ -13,7 +13,7 @@ test('normalizeDataBindings converts legacy object binding to rule array', () =>
     {
       id: 'binding-value',
       property: 'value',
-      variableId: 'demo.temperature',
+      tagId: 'demo.temperature',
       fallbackValue: '--',
       enabled: true,
       valueType: 'text',
@@ -21,12 +21,12 @@ test('normalizeDataBindings converts legacy object binding to rule array', () =>
   ])
 })
 
-test('normalizeDataBindings keeps placeholder array bindings without variableId', () => {
+test('normalizeDataBindings keeps placeholder array bindings without tagId', () => {
   const bindings = normalizeDataBindings([
     {
       id: 'binding-width',
       property: 'width',
-      variableId: '',
+      tagId: '',
       fallbackValue: '',
       enabled: true,
       valueType: 'number',
@@ -37,7 +37,7 @@ test('normalizeDataBindings keeps placeholder array bindings without variableId'
     {
       id: 'binding-width',
       property: 'width',
-      variableId: '',
+      tagId: '',
       fallbackValue: '',
       enabled: true,
       valueType: 'number',
@@ -55,7 +55,7 @@ test('resolveNodeBindings applies array rules to matching properties', () => {
         {
           id: 'binding-width',
           property: 'width',
-          variableId: 'demo.width',
+          tagId: 'demo.width',
           fallbackValue: 200,
           enabled: true,
           valueType: 'number',
@@ -63,7 +63,7 @@ test('resolveNodeBindings applies array rules to matching properties', () => {
         {
           id: 'binding-fill',
           property: 'fill',
-          variableId: 'demo.fill',
+          tagId: 'demo.fill',
           fallbackValue: '#ff0000',
           enabled: true,
           valueType: 'color',
@@ -78,11 +78,12 @@ test('resolveNodeBindings applies array rules to matching properties', () => {
 
   assert.equal(resolvedNode.width, 320)
   assert.equal(resolvedNode.fill, '#00ff00')
+  assert.deepEqual(resolvedNode.bindingSnapshots, {})
   assert.deepEqual(resolvedNode.dataBinding, [
     {
       id: 'binding-width',
       property: 'width',
-      variableId: 'demo.width',
+      tagId: 'demo.width',
       fallbackValue: 200,
       enabled: true,
       valueType: 'number',
@@ -90,10 +91,53 @@ test('resolveNodeBindings applies array rules to matching properties', () => {
     {
       id: 'binding-fill',
       property: 'fill',
-      variableId: 'demo.fill',
+      tagId: 'demo.fill',
       fallbackValue: '#ff0000',
       enabled: true,
       valueType: 'color',
     },
   ])
+})
+
+test('resolveNodeBindings keeps snapshot metadata available for components', () => {
+  const resolvedNode = resolveNodeBindings(
+    {
+      component: 'arc-tags',
+      text: '{value}',
+      dataBinding: [
+        {
+          id: 'binding-value',
+          property: 'value',
+          tagId: 'demo.temperature',
+          fallbackValue: '--',
+          enabled: true,
+          valueType: 'text',
+        },
+      ],
+    },
+    {
+      'demo.temperature': {
+        tagId: 'demo.temperature',
+        value: 63.4,
+        quality: 'bad',
+        connectionState: 'connected',
+        timestamp: '2026-05-29T08:00:00.000Z',
+        sourceTimestamp: '2026-05-29T07:59:59.000Z',
+        error: 'sensor fault',
+        sequence: 42,
+      },
+    },
+  )
+
+  assert.equal(resolvedNode.bindingValues.value, '63.4')
+  assert.deepEqual(resolvedNode.bindingSnapshots.value, {
+    tagId: 'demo.temperature',
+    value: 63.4,
+    quality: 'bad',
+    timestamp: '2026-05-29T08:00:00.000Z',
+    sourceTimestamp: '2026-05-29T07:59:59.000Z',
+    connectionState: 'connected',
+    error: 'sensor fault',
+    sequence: 42,
+  })
 })

@@ -22,6 +22,21 @@ pnpm dev
 pnpm build
 ```
 
+运行时联调配置：
+
+```sh
+cp .env.example .env.local
+```
+
+然后按实际后端地址填写以下变量：
+
+- `VITE_TAG_CATALOG_URL`：tag 定义 HTTP 接口。
+- `VITE_RUNTIME_COMMAND_URL`：命令下发 HTTP 接口。
+- `VITE_MQTT_URL`：MQTT over WebSocket 地址；如果有值，预览页优先走 MQTT snapshot。
+- `VITE_MQTT_SNAPSHOT_TOPIC`：snapshot 批量推送 topic。
+- `VITE_MQTT_STATUS_TOPIC`：可选的 runtime 状态 topic。
+- `VITE_RUNTIME_SNAPSHOTS_URL`：未配置 MQTT 时的 HTTP 轮询回退地址。
+
 本地预览构建产物：
 
 ```sh
@@ -59,6 +74,14 @@ pnpm gen-elements
 2. 节点修改通过命令系统写入历史记录。
 3. 当前画面会被保存成 `board document` 并写入本地 registry。
 4. 预览页通过 `screenId` 或 `documentUrl` 读取文档并渲染。
+
+## Runtime 联调
+
+- 预览页的 transport 选择逻辑在 [src/views/preview/Index.vue](src/views/preview/Index.vue)。
+- 当 `VITE_MQTT_URL` 有值时，预览页会创建 MQTT transport 并订阅 snapshot topic。
+- 当 `VITE_MQTT_URL` 为空时，预览页会回退到 `VITE_RUNTIME_SNAPSHOTS_URL` 对应的 HTTP polling transport。
+- MQTT snapshot transport 实现在 [src/runtime/mqttGatewayTransport.js](src/runtime/mqttGatewayTransport.js)。
+- 建议在本地联调时使用 `.env.local`，并以 [.env.example](.env.example) 作为模板。
 
 ## 历史记录
 

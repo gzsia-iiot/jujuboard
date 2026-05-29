@@ -24,6 +24,17 @@ test('getNodeConfig keeps basic and data sections separate for bindable nodes', 
   assert.ok(groups.some((group) => group.section === 'data'))
 })
 
+test('getNodeConfig exposes editor groups for new HMI controls', () => {
+  const statusLightGroups = getNodeConfig({ component: 'arc-status-light' })
+  const buttonGroups = getNodeConfig({ component: 'arc-button' })
+  const numericInputGroups = getNodeConfig({ component: 'arc-numeric-input' })
+
+  assert.ok(statusLightGroups.some((group) => group.title === '状态灯'))
+  assert.ok(buttonGroups.some((group) => group.title === '按钮'))
+  assert.ok(numericInputGroups.some((group) => group.title === '写入命令'))
+  assert.ok(numericInputGroups.some((group) => group.section === 'data'))
+})
+
 test('getMultiNodeConfig keeps only shared basic fields for mixed selections', () => {
   const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'konva-text' }])
 

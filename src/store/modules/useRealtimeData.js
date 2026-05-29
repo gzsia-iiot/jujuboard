@@ -3,9 +3,9 @@ import { defineStore } from 'pinia'
 
 const DEFAULT_FALLBACK_VALUE = '--'
 
-const normalizeVariableKey = (variableKey) => {
-  if (typeof variableKey !== 'string') return ''
-  return variableKey.trim()
+const normalizeTagId = (tagId) => {
+  if (typeof tagId !== 'string') return ''
+  return tagId.trim()
 }
 
 // errors 有什么用？
@@ -13,8 +13,8 @@ export const useRealtimeDataStore = defineStore('realtime-data', () => {
   const values = shallowReactive({})
   const errors = shallowReactive({})
 
-  const setValue = (variableKey, value) => {
-    const key = normalizeVariableKey(variableKey)
+  const setValue = (tagId, value) => {
+    const key = normalizeTagId(tagId)
     if (!key) return
 
     values[key] = value
@@ -24,20 +24,20 @@ export const useRealtimeDataStore = defineStore('realtime-data', () => {
   const setValues = (payload = {}) => {
     if (!payload || typeof payload !== 'object') return
 
-    Object.entries(payload).forEach(([variableKey, value]) => {
-      setValue(variableKey, value)
+    Object.entries(payload).forEach(([tagId, value]) => {
+      setValue(tagId, value)
     })
   }
 
-  const setError = (variableKey, message) => {
-    const key = normalizeVariableKey(variableKey)
+  const setError = (tagId, message) => {
+    const key = normalizeTagId(tagId)
     if (!key || !message) return
 
     errors[key] = String(message)
   }
 
-  const clearValue = (variableKey) => {
-    const key = normalizeVariableKey(variableKey)
+  const clearValue = (tagId) => {
+    const key = normalizeTagId(tagId)
     if (!key) return
 
     delete values[key]
@@ -53,26 +53,26 @@ export const useRealtimeDataStore = defineStore('realtime-data', () => {
     })
   }
 
-  const getValue = (variableKey, fallbackValue = DEFAULT_FALLBACK_VALUE) => {
-    const key = normalizeVariableKey(variableKey)
+  const getValue = (tagId, fallbackValue = DEFAULT_FALLBACK_VALUE) => {
+    const key = normalizeTagId(tagId)
     if (!key) return fallbackValue
     return values[key] ?? fallbackValue
   }
 
-  const getError = (variableKey) => {
-    const key = normalizeVariableKey(variableKey)
+  const getError = (tagId) => {
+    const key = normalizeTagId(tagId)
     if (!key) return ''
     return errors[key] ?? ''
   }
 
-  const hasValue = (variableKey) => {
-    const key = normalizeVariableKey(variableKey)
+  const hasValue = (tagId) => {
+    const key = normalizeTagId(tagId)
     if (!key) return false
     return Object.prototype.hasOwnProperty.call(values, key)
   }
 
-  const hasError = (variableKey) => {
-    const key = normalizeVariableKey(variableKey)
+  const hasError = (tagId) => {
+    const key = normalizeTagId(tagId)
     if (!key) return false
     return Object.prototype.hasOwnProperty.call(errors, key)
   }

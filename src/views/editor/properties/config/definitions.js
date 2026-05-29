@@ -258,6 +258,7 @@ const variableDisplayProps = [
       { label: '高度', key: 'height', type: EDITOR_TYPES.NUMBER, min: 1 },
       { label: '内边距', key: 'padding', type: EDITOR_TYPES.NUMBER, min: 0 },
       { label: '圆角', key: 'cornerRadius', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '陈旧阈值(ms)', key: 'staleMs', type: EDITOR_TYPES.NUMBER, min: 1000 },
     ],
   },
   {
@@ -275,6 +276,129 @@ const variableDisplayProps = [
         type: EDITOR_TYPES.SELECT,
         options: horizontalAlignOptions,
       },
+    ],
+  },
+]
+
+const statusLightProps = [
+  {
+    title: '状态灯',
+    items: [
+      { label: '宽度', key: 'width', type: EDITOR_TYPES.NUMBER, min: 80 },
+      { label: '高度', key: 'height', type: EDITOR_TYPES.NUMBER, min: 40 },
+      { label: '标题', key: 'text', type: EDITOR_TYPES.TEXT },
+      { label: '标题字号', key: 'fontSize', type: EDITOR_TYPES.NUMBER, min: 10 },
+      { label: '圆点半径', key: 'radius', type: EDITOR_TYPES.NUMBER, min: 8 },
+      { label: '陈旧阈值(ms)', key: 'staleMs', type: EDITOR_TYPES.NUMBER, min: 1000 },
+    ],
+  },
+  {
+    title: '颜色',
+    items: [
+      { label: '激活颜色', key: 'activeFill', type: EDITOR_TYPES.COLOR },
+      { label: '停用颜色', key: 'inactiveFill', type: EDITOR_TYPES.COLOR },
+      { label: '陈旧颜色', key: 'staleFill', type: EDITOR_TYPES.COLOR },
+      { label: '异常颜色', key: 'errorFill', type: EDITOR_TYPES.COLOR },
+      { label: '离线颜色', key: 'offlineFill', type: EDITOR_TYPES.COLOR },
+      { label: '描边颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '描边宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '标题颜色', key: 'labelFill', type: EDITOR_TYPES.COLOR },
+      { label: '状态文字颜色', key: 'statusFill', type: EDITOR_TYPES.COLOR },
+    ],
+  },
+]
+
+const buttonDisplayProps = [
+  {
+    title: '按钮',
+    items: [
+      { label: '宽度', key: 'width', type: EDITOR_TYPES.NUMBER, min: 90 },
+      { label: '高度', key: 'height', type: EDITOR_TYPES.NUMBER, min: 40 },
+      { label: '标题', key: 'text', type: EDITOR_TYPES.TEXT },
+      { label: '字号', key: 'fontSize', type: EDITOR_TYPES.NUMBER, min: 10 },
+      { label: '内边距', key: 'padding', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '圆角', key: 'cornerRadius', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '陈旧阈值(ms)', key: 'staleMs', type: EDITOR_TYPES.NUMBER, min: 1000 },
+      {
+        label: '水平对齐',
+        key: 'align',
+        type: EDITOR_TYPES.SELECT,
+        options: horizontalAlignOptions,
+      },
+    ],
+  },
+  {
+    title: '命令',
+    items: [
+      { label: '启用直连命令', key: 'directCommandEnabled', type: EDITOR_TYPES.SWITCH },
+      { label: '命令主题', key: 'commandTopic', type: EDITOR_TYPES.TEXT },
+      {
+        label: '命令值模式',
+        key: 'commandValueMode',
+        type: EDITOR_TYPES.SELECT,
+        options: [
+          { label: '切换', value: 'toggle' },
+          { label: '置为真', value: 'set-true' },
+          { label: '置为假', value: 'set-false' },
+        ],
+      },
+      { label: '值字段名', key: 'commandValueKey', type: EDITOR_TYPES.TEXT },
+    ],
+  },
+  {
+    title: '颜色',
+    items: [
+      { label: '默认背景', key: 'backgroundFill', type: EDITOR_TYPES.COLOR },
+      { label: '默认文字', key: 'fill', type: EDITOR_TYPES.COLOR },
+      { label: '描边颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '描边宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '激活背景', key: 'activeFill', type: EDITOR_TYPES.COLOR },
+      { label: '激活描边', key: 'activeStroke', type: EDITOR_TYPES.COLOR },
+      { label: '激活文字', key: 'activeTextFill', type: EDITOR_TYPES.COLOR },
+      { label: '异常背景', key: 'errorFill', type: EDITOR_TYPES.COLOR },
+      { label: '陈旧背景', key: 'staleFill', type: EDITOR_TYPES.COLOR },
+      { label: '离线背景', key: 'offlineFill', type: EDITOR_TYPES.COLOR },
+    ],
+  },
+]
+
+const numericInputProps = [
+  {
+    title: '数值输入',
+    items: [
+      { label: '宽度', key: 'width', type: EDITOR_TYPES.NUMBER, min: 120 },
+      { label: '高度', key: 'height', type: EDITOR_TYPES.NUMBER, min: 56 },
+      { label: '标题', key: 'label', type: EDITOR_TYPES.TEXT },
+      { label: '字号', key: 'fontSize', type: EDITOR_TYPES.NUMBER, min: 10 },
+      { label: '标题字号', key: 'labelFontSize', type: EDITOR_TYPES.NUMBER, min: 10 },
+      { label: '输入高度', key: 'inputHeight', type: EDITOR_TYPES.NUMBER, min: 28 },
+      { label: '圆角', key: 'cornerRadius', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '陈旧阈值(ms)', key: 'staleMs', type: EDITOR_TYPES.NUMBER, min: 1000 },
+    ],
+  },
+  {
+    title: '数值范围',
+    items: [
+      { label: '最小值', key: 'min', type: EDITOR_TYPES.NUMBER },
+      { label: '最大值', key: 'max', type: EDITOR_TYPES.NUMBER },
+      { label: '步进', key: 'step', type: EDITOR_TYPES.NUMBER, min: 0.001 },
+      { label: '小数位', key: 'precision', type: EDITOR_TYPES.NUMBER, min: 0 },
+    ],
+  },
+  {
+    title: '写入命令',
+    items: [
+      { label: '命令主题', key: 'commandTopic', type: EDITOR_TYPES.TEXT },
+      { label: '值字段名', key: 'commandValueKey', type: EDITOR_TYPES.TEXT },
+    ],
+  },
+  {
+    title: '样式',
+    items: [
+      { label: '背景颜色', key: 'backgroundFill', type: EDITOR_TYPES.COLOR },
+      { label: '描边颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '文字颜色', key: 'fill', type: EDITOR_TYPES.COLOR },
+      { label: '按钮颜色', key: 'actionFill', type: EDITOR_TYPES.COLOR },
     ],
   },
 ]
@@ -368,6 +492,12 @@ export const getNodeConfig = (node, options = {}) => {
     config = [...config, ...textProps]
   } else if (node.component === 'arc-tags') {
     config = [...config, ...variableDisplayProps]
+  } else if (node.component === 'arc-status-light') {
+    config = [...config, ...statusLightProps]
+  } else if (node.component === 'arc-button') {
+    config = [...config, ...buttonDisplayProps]
+  } else if (node.component === 'arc-numeric-input') {
+    config = [...config, ...numericInputProps]
   } else if (node.component === 'arc-iframe' || node.component === 'arc-modal-iframe') {
     config = [...config, ...iframeSourceProps]
 

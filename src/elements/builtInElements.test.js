@@ -11,3 +11,29 @@ test('arc-tags only exposes value for variable binding', () => {
     },
   ])
 })
+
+test('status light, button, and numeric input expose snapshot-compatible value bindings', () => {
+  assert.deepEqual(getBindablePropsForComponent('arc-status-light'), [
+    {
+      key: 'value',
+      label: '状态值',
+      valueType: 'boolean',
+    },
+  ])
+
+  assert.deepEqual(getBindablePropsForComponent('arc-button'), [
+    {
+      key: 'value',
+      label: '状态值',
+      valueType: 'boolean',
+    },
+  ])
+
+  assert.deepEqual(getBindablePropsForComponent('arc-numeric-input'), [
+    {
+      key: 'value',
+      label: '数值',
+      valueType: 'number',
+    },
+  ])
+})

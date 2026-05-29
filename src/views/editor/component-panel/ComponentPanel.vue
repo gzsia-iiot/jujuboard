@@ -30,7 +30,7 @@
             @dragend="handleDragEnd"
             :title="element.name"
           >
-            <img v-if="element.url" :src="element.url" class="w-8 h-8 object-contain" />
+            <img v-if="element.url" :src="element.url" class="w-7 h-7 object-contain" />
             <div v-else class="shape-preview" :class="getPreviewClass(element)"></div>
             <span class="text-xs text-gray-600 mt-1 text-center w-full truncate">{{
               element.name

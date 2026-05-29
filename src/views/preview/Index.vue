@@ -31,45 +31,97 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { storeToRefs } from 'pinia'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
-import { useRealtimeDataStore } from '@/store/modules/useRealtimeData'
-import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
+import { useTagCatalog } from '@/composables/useTagCatalog'
+import { createCommandGateway } from '@/runtime/commandGateway'
+import { createMqttGatewayTransport } from '@/runtime/mqttGatewayTransport'
+import { createRuntimeGatewayTransport } from '@/runtime/runtimeGatewayTransport'
+import { createTagRuntime } from '@/runtime/tagRuntime'
 import {
   getBoardDocumentFromRegistry,
   getBoardDocumentSchema,
   normalizeBoardDocument,
+  normalizeCanvasState,
+  normalizeThemeSettings,
 } from '@/utils/boardDocuments'
+import { normalizeDataBindings } from '@/utils/propertyBindings'
 import { createNodeRenderConfig, createRuntimeContext } from '@/utils/runtimeContext'
 import { normalizeVisitedScreenIds } from '@/utils/screenResolver'
 import { createPreviewRuntime } from './usePreviewRuntime.js'
 
 const route = useRoute()
 const router = useRouter()
-const nodeStore = useEditorNodesStore()
-const realtimeDataStore = useRealtimeDataStore()
-const settingsStore = useEditorSettingsStore()
-const { nodeList } = storeToRefs(nodeStore)
 const boardDocumentSchema = getBoardDocumentSchema()
+const {
+  ensureLoaded: ensureTagCatalogLoaded,
+  loadError: tagCatalogLoadError,
+  tags,
+} = useTagCatalog()
 
 const isLoading = ref(false)
 const loadError = ref('')
 const currentDocument = ref(normalizeBoardDocument())
+const nodeList = ref([])
+const runtimeSnapshots = ref({})
+const runtimeTransportState = ref('idle')
+
+const normalizeEnvString = (value) => (typeof value === 'string' ? value.trim() : '')
+
+const createPreviewRuntimeTransport = () => {
+  const mqttUrl = normalizeEnvString(import.meta.env.VITE_MQTT_URL)
+
+  if (mqttUrl) {
+    return createMqttGatewayTransport({
+      url: mqttUrl,
+      snapshotTopic: normalizeEnvString(import.meta.env.VITE_MQTT_SNAPSHOT_TOPIC),
+      statusTopic: normalizeEnvString(import.meta.env.VITE_MQTT_STATUS_TOPIC),
+      clientIdPrefix: normalizeEnvString(import.meta.env.VITE_MQTT_CLIENT_PREFIX),
+    })
+  }
+
+  return createRuntimeGatewayTransport({
+    url: normalizeEnvString(import.meta.env.VITE_RUNTIME_SNAPSHOTS_URL),
+  })
+}
+
+const previewTagRuntime = createTagRuntime()
+const runtimeTransport = createPreviewRuntimeTransport()
+
+const syncRuntimeState = () => {
+  runtimeSnapshots.value = previewTagRuntime.getAllSnapshots()
+  runtimeTransportState.value = runtimeTransport.getConnectionState()
+}
+
+runtimeTransport.onConnectionStateChange((state) => {
+  previewTagRuntime.setConnectionState(state)
+  runtimeTransportState.value = state
+})
+
+runtimeTransport.onSnapshots((snapshots) => {
+  previewTagRuntime.setSnapshots(snapshots)
+  syncRuntimeState()
+})
+
+runtimeTransport.onError((error) => {
+  console.warn('Preview runtime transport error', error)
+})
+
+const baseCommandGateway = createCommandGateway({
+  url:
+    typeof import.meta.env.VITE_RUNTIME_COMMAND_URL === 'string'
+      ? import.meta.env.VITE_RUNTIME_COMMAND_URL.trim()
+      : '',
+})
 
 const previewCommandGateway = {
   execute: async ({ topic, payload }) => {
-    console.info('Preview command dispatched', {
-      screenId: currentDocument.value.meta.screenId,
+    return baseCommandGateway.execute({
       topic,
       payload,
+      screenId: currentDocument.value.meta.screenId,
+      timestamp: new Date().toISOString(),
     })
-
-    return {
-      ok: true,
-      message: 'mock command sent',
-    }
   },
 }
 
@@ -90,9 +142,48 @@ const previewRuntime = createPreviewRuntime({
   commandGateway: previewCommandGateway,
 })
 
+const canvasState = computed(() =>
+  normalizeCanvasState(currentDocument.value.settings?.canvasState),
+)
+const themeSettings = computed(() =>
+  normalizeThemeSettings(currentDocument.value.settings?.themeSettings),
+)
+
+const collectBoundTagIds = (nodes = []) => {
+  return Array.from(
+    new Set(
+      nodes
+        .flatMap((node) => normalizeDataBindings(node?.dataBinding))
+        .map((binding) => binding.tagId)
+        .filter(Boolean),
+    ),
+  )
+}
+
+const resetPreviewRuntimeState = () => {
+  runtimeTransport.unsubscribe(runtimeTransport.getSubscribedTagIds())
+  runtimeTransport.disconnect()
+  previewTagRuntime.clearAll()
+  runtimeSnapshots.value = {}
+  runtimeTransportState.value = runtimeTransport.getConnectionState()
+}
+
+const connectRuntimeTransport = async (nodes = []) => {
+  const boundTagIds = collectBoundTagIds(nodes)
+
+  if (!boundTagIds.length) {
+    resetPreviewRuntimeState()
+    return
+  }
+
+  await runtimeTransport.connect()
+  await runtimeTransport.subscribe(boundTagIds)
+  syncRuntimeState()
+}
+
 const stageConfig = computed(() => ({
-  width: settingsStore.canvasState.width,
-  height: settingsStore.canvasState.height,
+  width: canvasState.value.width,
+  height: canvasState.value.height,
 }))
 
 const runtimeContext = computed(() =>
@@ -107,21 +198,25 @@ const runtimeContext = computed(() =>
       session: previewRuntime.session,
       openModal: previewRuntime.openModal,
       closeModal: previewRuntime.closeModal,
+      executeCommand: previewCommandGateway.execute,
+      transportState: runtimeTransportState.value,
+      tagCatalogLoadError: tagCatalogLoadError.value,
+      tagCount: tags.value.length,
     },
   }),
 )
 
 const stageShellStyle = computed(() => ({
-  width: `${settingsStore.canvasState.width}px`,
-  height: `${settingsStore.canvasState.height}px`,
+  width: `${canvasState.value.width}px`,
+  height: `${canvasState.value.height}px`,
 }))
 
 const canvasBackgroundStyle = computed(() => ({
-  background: settingsStore.themeSettings.canvasBackground || '#ffffff',
+  background: themeSettings.value.canvasBackground || '#ffffff',
 }))
 
 const getNodeRenderConfig = (node) =>
-  createNodeRenderConfig(node, runtimeContext.value, false, realtimeDataStore.values)
+  createNodeRenderConfig(node, runtimeContext.value, false, runtimeSnapshots.value)
 
 const handleNodeClick = async (node) => {
   await previewRuntime.dispatchNodeTrigger(node, 'click')
@@ -168,16 +263,19 @@ const resolvePreviewDocument = async () => {
 const loadPreviewDocument = async () => {
   isLoading.value = true
   loadError.value = ''
+  resetPreviewRuntimeState()
 
   try {
     const document = await resolvePreviewDocument()
     currentDocument.value = document
-    settingsStore.applyBoardDocumentSettings(document)
-    nodeStore.importNodes(document.nodes)
+    nodeList.value = Array.isArray(document.nodes) ? document.nodes : []
+    await ensureTagCatalogLoaded()
+    await connectRuntimeTransport(nodeList.value)
     await dispatchScreenEnterEvents()
   } catch (error) {
     currentDocument.value = normalizeBoardDocument()
-    nodeStore.clearAllNodes()
+    nodeList.value = []
+    resetPreviewRuntimeState()
     loadError.value = error instanceof Error ? error.message : '预览加载失败'
   } finally {
     isLoading.value = false
@@ -197,6 +295,10 @@ watch(
   },
   { immediate: true },
 )
+
+onUnmounted(() => {
+  resetPreviewRuntimeState()
+})
 </script>
 
 <style scoped>

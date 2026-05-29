@@ -32,13 +32,30 @@
           >
         </div>
 
-        <ar-input
+        <ar-select
+          v-if="showRemoteTagSelector"
           size="small"
-          placeholder="变量 ID"
-          :model-value="binding.variableId"
-          @update:model-value="(value) => patchBinding(binding.id, { variableId: value })"
-          @change="(value) => commitBindingChange(binding.id, 'variableId', value)"
+          allow-search
+          allow-clear
+          :loading="isTagCatalogLoading"
+          placeholder="选择 Tag"
+          :model-value="binding.tagId"
+          :options="getTagOptions(binding.tagId)"
+          @change="(value) => commitBindingChange(binding.id, 'tagId', value || '')"
         />
+
+        <ar-input
+          v-else
+          size="small"
+          placeholder="Tag ID"
+          :model-value="binding.tagId"
+          @update:model-value="(value) => patchBinding(binding.id, { tagId: value })"
+          @change="(value) => commitBindingChange(binding.id, 'tagId', value)"
+        />
+
+        <div v-if="tagCatalogLoadError" class="text-xs text-amber-600 pl-1">
+          {{ tagCatalogLoadError }}，当前回退为手动输入。
+        </div>
 
         <ar-input
           size="small"
@@ -65,6 +82,7 @@
 <script setup>
 import { computed } from 'vue'
 import { cloneDeep } from 'lodash-es'
+import { useTagCatalog } from '@/composables/useTagCatalog'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { getBindablePropsForComponent } from '@/elements/builtInElements'
 import { normalizeDataBindings } from '@/utils/propertyBindings'
@@ -77,6 +95,14 @@ const props = defineProps({
 })
 
 const nodesStore = useEditorNodesStore()
+const {
+  tagOptions,
+  isLoading: isTagCatalogLoading,
+  loadError: tagCatalogLoadError,
+  ensureLoaded,
+} = useTagCatalog()
+
+void ensureLoaded()
 
 const bindableProps = computed(() => {
   if (!props.node) return []
@@ -112,6 +138,10 @@ const stringifyFallback = (value) => {
   if (value == null) return ''
   return String(value)
 }
+
+const showRemoteTagSelector = computed(() => {
+  return isTagCatalogLoading.value || tagOptions.value.length > 0
+})
 
 const updateNodeBindings = (nextBindings, withHistory = false) => {
   if (!props.node?.id) return
@@ -164,6 +194,19 @@ const getPropertyOptions = (currentProperty = '') => {
     }))
 }
 
+const getTagOptions = (currentTagId = '') => {
+  const options = [...tagOptions.value]
+
+  if (currentTagId && !options.some((item) => item.value === currentTagId)) {
+    options.unshift({
+      label: currentTagId,
+      value: currentTagId,
+    })
+  }
+
+  return options
+}
+
 const addBinding = () => {
   const [firstAvailableProp] = availableProps.value
   if (!firstAvailableProp) return
@@ -172,7 +215,7 @@ const addBinding = () => {
   nextBindings.push({
     id: `binding-${firstAvailableProp.key.replaceAll('.', '-')}`,
     property: firstAvailableProp.key,
-    variableId: '',
+    tagId: '',
     fallbackValue: '',
     enabled: true,
     valueType: firstAvailableProp.valueType || 'text',

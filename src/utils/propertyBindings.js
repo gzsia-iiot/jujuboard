@@ -7,6 +7,21 @@ const normalizeString = (value) => {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+const isRuntimeSnapshot = (value) => {
+  return Boolean(
+    value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      ('tagId' in value ||
+        'quality' in value ||
+        'timestamp' in value ||
+        'connectionState' in value ||
+        'sourceTimestamp' in value ||
+        'sequence' in value ||
+        'error' in value),
+  )
+}
+
 const isNonEmptyString = (value) => normalizeString(value).length > 0
 
 const normalizeBindingId = (rule) => {
@@ -19,17 +34,17 @@ const normalizeBindingId = (rule) => {
 
 const normalizeBindingRule = (rule = {}, options = {}) => {
   const property = normalizeString(rule.property)
-  const variableId = normalizeString(rule.variableId)
-  const requireVariableId = options.requireVariableId !== false
+  const tagId = normalizeString(rule.tagId)
+  const requireTagId = options.requireTagId !== false
 
-  if (!property || (requireVariableId && !variableId)) {
+  if (!property || (requireTagId && !tagId)) {
     return null
   }
 
   return {
     id: normalizeBindingId(rule),
     property,
-    variableId,
+    tagId,
     fallbackValue: rule.fallbackValue,
     enabled: rule.enabled !== false,
     valueType: normalizeString(rule.valueType) || DEFAULT_BINDING_VALUE_TYPE,
@@ -41,7 +56,7 @@ export const normalizeDataBindings = (dataBinding) => {
     const seenProperties = new Set()
 
     return dataBinding
-      .map((rule) => normalizeBindingRule(rule, { requireVariableId: false }))
+      .map((rule) => normalizeBindingRule(rule, { requireTagId: false }))
       .filter((rule) => {
         if (!rule || seenProperties.has(rule.property)) {
           return false
@@ -53,8 +68,8 @@ export const normalizeDataBindings = (dataBinding) => {
   }
 
   if (dataBinding && typeof dataBinding === 'object' && !Array.isArray(dataBinding)) {
-    const variableId = normalizeString(dataBinding.variableId || dataBinding.variableKey)
-    if (!variableId) {
+    const tagId = normalizeString(dataBinding.tagId)
+    if (!tagId) {
       return []
     }
 
@@ -62,7 +77,7 @@ export const normalizeDataBindings = (dataBinding) => {
       {
         id: 'binding-value',
         property: 'value',
-        variableId,
+        tagId,
         fallbackValue: dataBinding.fallbackValue,
         enabled: dataBinding.enabled !== false,
         valueType: normalizeString(dataBinding.valueType) || DEFAULT_BINDING_VALUE_TYPE,
@@ -73,8 +88,39 @@ export const normalizeDataBindings = (dataBinding) => {
   return []
 }
 
-const hasRuntimeValue = (runtimeValues, variableId) => {
-  return Object.prototype.hasOwnProperty.call(runtimeValues, variableId)
+const hasRuntimeValue = (runtimeValues, tagId) => {
+  return Object.prototype.hasOwnProperty.call(runtimeValues, tagId)
+}
+
+const getRuntimeSnapshot = (runtimeValues, tagId) => {
+  if (!hasRuntimeValue(runtimeValues, tagId)) {
+    return null
+  }
+
+  const runtimeEntry = runtimeValues[tagId]
+  if (!isRuntimeSnapshot(runtimeEntry)) {
+    return null
+  }
+
+  return {
+    tagId: normalizeString(runtimeEntry.tagId) || tagId,
+    value: runtimeEntry.value,
+    quality: normalizeString(runtimeEntry.quality),
+    timestamp: normalizeString(runtimeEntry.timestamp),
+    sourceTimestamp: normalizeString(runtimeEntry.sourceTimestamp),
+    connectionState: normalizeString(runtimeEntry.connectionState),
+    error: normalizeString(runtimeEntry.error),
+    sequence: Number.isFinite(runtimeEntry.sequence) ? runtimeEntry.sequence : null,
+  }
+}
+
+const getRuntimeValue = (runtimeValues, tagId) => {
+  if (!hasRuntimeValue(runtimeValues, tagId)) {
+    return undefined
+  }
+
+  const runtimeEntry = runtimeValues[tagId]
+  return isRuntimeSnapshot(runtimeEntry) ? runtimeEntry.value : runtimeEntry
 }
 
 const normalizeNumberValue = (value, fallbackValue, literalValue) => {
@@ -134,10 +180,11 @@ export const resolveNodeBindings = (node = {}, runtimeValues = {}) => {
     ...node,
     dataBinding: normalizedBindings,
     bindingValues: { ...(node.bindingValues ?? {}) },
+    bindingSnapshots: { ...(node.bindingSnapshots ?? {}) },
   }
 
   normalizedBindings.forEach((rule) => {
-    if (!rule.enabled || !isNonEmptyString(rule.variableId)) {
+    if (!rule.enabled || !isNonEmptyString(rule.tagId)) {
       return
     }
 
@@ -145,12 +192,15 @@ export const resolveNodeBindings = (node = {}, runtimeValues = {}) => {
       ? get(resolvedNode.bindingValues, rule.property)
       : get(resolvedNode, rule.property)
 
-    const runtimeValue = hasRuntimeValue(runtimeValues, rule.variableId)
-      ? runtimeValues[rule.variableId]
-      : undefined
+    const runtimeSnapshot = getRuntimeSnapshot(runtimeValues, rule.tagId)
+    const runtimeValue = getRuntimeValue(runtimeValues, rule.tagId)
 
     const nextValue = normalizeResolvedValue(rule, runtimeValue, literalValue)
     setResolvedBindingValue(resolvedNode, rule, nextValue)
+
+    if (runtimeSnapshot) {
+      set(resolvedNode.bindingSnapshots, rule.property, runtimeSnapshot)
+    }
   })
 
   return resolvedNode

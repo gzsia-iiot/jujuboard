@@ -22,9 +22,9 @@ export const createNodeRenderConfig = (
   node,
   runtimeContext,
   draggable = false,
-  runtimeValues = {},
+  runtimeData = {},
 ) => {
-  const resolvedNode = resolveNodeBindings(node, runtimeValues)
+  const resolvedNode = resolveNodeBindings(node, runtimeData)
 
   return {
     ...resolvedNode,
