@@ -8,8 +8,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { DEFAULT_STALE_MS, resolveSnapshotVisualState } from './snapshotVisualState.js'
+import { computed } from 'vue'
+import { resolveCommandableDisplay } from './componentStateProtocol.js'
+import { resolveTonePalette, STATUS_LIGHT_TONE_PALETTE_DEFAULTS } from './tonePalette.js'
+import { useSnapshotVisualState } from './useSnapshotVisualState.js'
 
 const props = defineProps({
   config: {
@@ -18,62 +20,57 @@ const props = defineProps({
   },
 })
 
-const now = ref(Date.now())
-let timer = null
-
-onMounted(() => {
-  timer = window.setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
-})
-
-onUnmounted(() => {
-  if (timer) {
-    window.clearInterval(timer)
-  }
+const { visualState } = useSnapshotVisualState({
+  configSource: () => props.config,
+  property: 'value',
 })
 
 const currentValue = computed(() => props.config.bindingValues?.value ?? false)
-const valueSnapshot = computed(() => props.config.bindingSnapshots?.value ?? null)
-
-const staleMs = computed(() => {
-  const nextValue = Number(props.config.staleMs)
-  return Number.isFinite(nextValue) && nextValue > 0 ? nextValue : DEFAULT_STALE_MS
-})
-
-const visualState = computed(() =>
-  resolveSnapshotVisualState({
-    snapshot: valueSnapshot.value,
-    transportState: props.config.runtimeContext?.previewRuntime?.transportState,
-    staleMs: staleMs.value,
-    now: now.value,
-  }),
-)
 
 const isActive = computed(() => {
   const value = currentValue.value
   return value === true || value === 1 || value === '1' || value === 'true' || value === 'on'
 })
 
-const lampFill = computed(() => {
-  if (visualState.value.isOffline) {
-    return props.config.offlineFill || '#94a3b8'
-  }
-
-  if (visualState.value.isBadQuality || visualState.value.isUncertainQuality) {
-    return props.config.errorFill || '#ef4444'
-  }
-
-  if (visualState.value.isStale) {
-    return props.config.staleFill || '#f59e0b'
-  }
-
-  return isActive.value
-    ? props.config.activeFill || '#22c55e'
-    : props.config.inactiveFill || '#cbd5e1'
+const displayState = computed(() => {
+  return resolveCommandableDisplay({
+    visualState: visualState.value,
+    commandFeedback: { state: 'idle' },
+  })
 })
 
-const statusText = computed(() => visualState.value.statusText)
+const tone = computed(() => displayState.value.tone)
+
+const tonePalette = computed(() => {
+  return resolveTonePalette(tone.value, {
+    offline: {
+      lampFill: props.config.offlineFill || STATUS_LIGHT_TONE_PALETTE_DEFAULTS.offline.lampFill,
+      statusFill:
+        props.config.offlineTextFill || STATUS_LIGHT_TONE_PALETTE_DEFAULTS.offline.statusFill,
+    },
+    error: {
+      lampFill: props.config.errorFill || STATUS_LIGHT_TONE_PALETTE_DEFAULTS.error.lampFill,
+      statusFill: props.config.errorTextFill || STATUS_LIGHT_TONE_PALETTE_DEFAULTS.error.statusFill,
+    },
+    warning: {
+      lampFill: props.config.staleFill || STATUS_LIGHT_TONE_PALETTE_DEFAULTS.warning.lampFill,
+      statusFill:
+        props.config.staleTextFill || STATUS_LIGHT_TONE_PALETTE_DEFAULTS.warning.statusFill,
+    },
+    normal: {
+      lampFill: isActive.value
+        ? props.config.activeFill || '#22c55e'
+        : props.config.inactiveFill || STATUS_LIGHT_TONE_PALETTE_DEFAULTS.normal.lampFill,
+      statusFill: props.config.statusFill || STATUS_LIGHT_TONE_PALETTE_DEFAULTS.normal.statusFill,
+    },
+  })
+})
+
+const lampFill = computed(() => {
+  return tonePalette.value.lampFill
+})
+
+const statusText = computed(() => displayState.value.statusText)
 
 const groupConfig = computed(() => ({
   ...props.config,
@@ -106,7 +103,7 @@ const lampConfig = computed(() => {
     opacity: props.config.opacity,
     visible: props.config.properties?.visible ?? true,
     shadowColor: lampFill.value,
-    shadowBlur: isActive.value ? 12 : 4,
+    shadowBlur: isActive.value || tone.value === 'warning' ? 12 : 4,
     shadowOpacity: 0.35,
     listening: false,
   }
@@ -139,7 +136,7 @@ const statusTextConfig = computed(() => ({
   text: statusText.value,
   fontSize: 11,
   fontFamily: props.config.fontFamily || 'Arial',
-  fill: props.config.statusFill || '#64748b',
+  fill: tonePalette.value.statusFill,
   verticalAlign: 'middle',
   align: 'left',
   opacity: props.config.opacity,

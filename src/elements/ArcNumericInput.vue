@@ -40,6 +40,7 @@ import {
   isCommandFeedbackSending,
   resolveCommandableDisplay,
 } from './componentStateProtocol.js'
+import { NUMERIC_INPUT_TONE_PALETTE_DEFAULTS, resolveTonePalette } from './tonePalette.js'
 import { useSnapshotVisualState } from './useSnapshotVisualState.js'
 
 const props = defineProps({
@@ -120,7 +121,10 @@ const canWrite = computed(() => {
 })
 
 const inputDisabled = computed(
-  () => !canWrite.value || visualState.value.isOffline || isCommandFeedbackSending(commandFeedback.value),
+  () =>
+    !canWrite.value ||
+    visualState.value.isOffline ||
+    isCommandFeedbackSending(commandFeedback.value),
 )
 const writeDisabled = computed(() => inputDisabled.value || draftValue.value === '')
 
@@ -137,43 +141,37 @@ const displayState = computed(() => {
 })
 
 const palette = computed(() => {
-  if (displayState.value.tone === 'offline') {
-    return {
-      background: '#f8fafc',
-      border: '#94a3b8',
-      text: '#475569',
-      accent: '#94a3b8',
-      status: '#475569',
-    }
-  }
-
-  if (displayState.value.tone === 'error') {
-    return {
-      background: '#fef2f2',
-      border: '#ef4444',
-      text: '#991b1b',
-      accent: '#dc2626',
-      status: '#b91c1c',
-    }
-  }
-
-  if (displayState.value.tone === 'warning') {
-    return {
-      background: '#fff7ed',
-      border: '#f59e0b',
-      text: '#9a3412',
-      accent: '#ea580c',
-      status: '#c2410c',
-    }
-  }
-
-  return {
-    background: props.config.backgroundFill || '#ffffff',
-    border: props.config.stroke || '#cbd5e1',
-    text: props.config.fill || '#0f172a',
-    accent: props.config.actionFill || '#2563eb',
-    status: '#64748b',
-  }
+  return resolveTonePalette(displayState.value.tone, {
+    offline: {
+      background: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.offline.background,
+      border: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.offline.border,
+      text: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.offline.text,
+      accent: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.offline.accent,
+      status: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.offline.status,
+    },
+    error: {
+      background: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.error.background,
+      border: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.error.border,
+      text: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.error.text,
+      accent: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.error.accent,
+      status: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.error.status,
+    },
+    warning: {
+      background: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.warning.background,
+      border: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.warning.border,
+      text: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.warning.text,
+      accent: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.warning.accent,
+      status: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.warning.status,
+    },
+    normal: {
+      background:
+        props.config.backgroundFill || NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.background,
+      border: props.config.stroke || NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.border,
+      text: props.config.fill || NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.text,
+      accent: props.config.actionFill || NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.accent,
+      status: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.status,
+    },
+  })
 })
 
 const statusText = computed(() => {

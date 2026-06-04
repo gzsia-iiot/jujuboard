@@ -19,6 +19,7 @@ import {
   isCommandFeedbackSending,
   resolveCommandableDisplay,
 } from './componentStateProtocol.js'
+import { BUTTON_TONE_PALETTE_DEFAULTS, resolveTonePalette } from './tonePalette.js'
 import { useSnapshotVisualState } from './useSnapshotVisualState.js'
 
 const props = defineProps({
@@ -85,48 +86,45 @@ const displayState = computed(() => {
 })
 
 const palette = computed(() => {
-  if (displayState.value.tone === 'offline') {
-    return {
-      backgroundFill: props.config.offlineFill || '#cbd5e1',
-      stroke: props.config.offlineStroke || '#94a3b8',
-      textFill: props.config.offlineTextFill || '#475569',
-      statusFill: '#475569',
-    }
+  const paletteByTone = {
+    offline: {
+      backgroundFill:
+        props.config.offlineFill || BUTTON_TONE_PALETTE_DEFAULTS.offline.backgroundFill,
+      stroke: props.config.offlineStroke || BUTTON_TONE_PALETTE_DEFAULTS.offline.stroke,
+      textFill: props.config.offlineTextFill || BUTTON_TONE_PALETTE_DEFAULTS.offline.textFill,
+      statusFill: BUTTON_TONE_PALETTE_DEFAULTS.offline.statusFill,
+    },
+    error: {
+      backgroundFill: props.config.errorFill || BUTTON_TONE_PALETTE_DEFAULTS.error.backgroundFill,
+      stroke: props.config.errorStroke || BUTTON_TONE_PALETTE_DEFAULTS.error.stroke,
+      textFill: props.config.errorTextFill || BUTTON_TONE_PALETTE_DEFAULTS.error.textFill,
+      statusFill: BUTTON_TONE_PALETTE_DEFAULTS.error.statusFill,
+    },
+    warning: {
+      backgroundFill: props.config.staleFill || BUTTON_TONE_PALETTE_DEFAULTS.warning.backgroundFill,
+      stroke: props.config.staleStroke || BUTTON_TONE_PALETTE_DEFAULTS.warning.stroke,
+      textFill: props.config.staleTextFill || BUTTON_TONE_PALETTE_DEFAULTS.warning.textFill,
+      statusFill: BUTTON_TONE_PALETTE_DEFAULTS.warning.statusFill,
+    },
+    success: {
+      backgroundFill:
+        props.config.activeFill || BUTTON_TONE_PALETTE_DEFAULTS.success.backgroundFill,
+      stroke: props.config.activeStroke || BUTTON_TONE_PALETTE_DEFAULTS.success.stroke,
+      textFill: props.config.activeTextFill || BUTTON_TONE_PALETTE_DEFAULTS.success.textFill,
+      statusFill: BUTTON_TONE_PALETTE_DEFAULTS.success.statusFill,
+    },
+    normal: {
+      backgroundFill:
+        props.config.backgroundFill || BUTTON_TONE_PALETTE_DEFAULTS.normal.backgroundFill,
+      stroke: props.config.stroke || BUTTON_TONE_PALETTE_DEFAULTS.normal.stroke,
+      textFill: props.config.fill || BUTTON_TONE_PALETTE_DEFAULTS.normal.textFill,
+      statusFill: BUTTON_TONE_PALETTE_DEFAULTS.normal.statusFill,
+    },
   }
 
-  if (displayState.value.tone === 'error') {
-    return {
-      backgroundFill: props.config.errorFill || '#fecaca',
-      stroke: props.config.errorStroke || '#ef4444',
-      textFill: props.config.errorTextFill || '#991b1b',
-      statusFill: '#b91c1c',
-    }
-  }
-
-  if (displayState.value.tone === 'warning') {
-    return {
-      backgroundFill: props.config.staleFill || '#fed7aa',
-      stroke: props.config.staleStroke || '#f59e0b',
-      textFill: props.config.staleTextFill || '#9a3412',
-      statusFill: '#c2410c',
-    }
-  }
-
-  if (displayState.value.tone === 'success' || isActive.value) {
-    return {
-      backgroundFill: props.config.activeFill || '#2563eb',
-      stroke: props.config.activeStroke || '#1d4ed8',
-      textFill: props.config.activeTextFill || '#ffffff',
-      statusFill: 'rgba(255, 255, 255, 0.85)',
-    }
-  }
-
-  return {
-    backgroundFill: props.config.backgroundFill || '#f8fafc',
-    stroke: props.config.stroke || '#cbd5e1',
-    textFill: props.config.fill || '#0f172a',
-    statusFill: '#64748b',
-  }
+  const tone =
+    displayState.value.tone === 'success' || isActive.value ? 'success' : displayState.value.tone
+  return resolveTonePalette(tone, paletteByTone)
 })
 
 const statusText = computed(() => {
