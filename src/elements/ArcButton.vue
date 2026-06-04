@@ -7,9 +7,19 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { createButtonCommandPayload, shouldSwallowButtonNodeClick } from './buttonCommand.js'
-import { DEFAULT_STALE_MS, resolveSnapshotVisualState } from './snapshotVisualState.js'
+import { computed, ref } from 'vue'
+import {
+  createButtonCommandPayload,
+  resolveButtonCommandValue,
+  shouldSwallowButtonNodeClick,
+} from './buttonCommand.js'
+import {
+  createCommandFeedback,
+  createCommandFeedbackFromResult,
+  isCommandFeedbackSending,
+  resolveCommandableDisplay,
+} from './componentStateProtocol.js'
+import { useSnapshotVisualState } from './useSnapshotVisualState.js'
 
 const props = defineProps({
   config: {
@@ -18,25 +28,13 @@ const props = defineProps({
   },
 })
 
-const now = ref(Date.now())
-const commandState = ref('idle')
-const commandMessage = ref('')
-let timer = null
-
-onMounted(() => {
-  timer = window.setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
-})
-
-onUnmounted(() => {
-  if (timer) {
-    window.clearInterval(timer)
-  }
+const commandFeedback = ref(createCommandFeedback())
+const { visualState } = useSnapshotVisualState({
+  configSource: () => props.config,
+  property: 'value',
 })
 
 const currentValue = computed(() => props.config.bindingValues?.value ?? false)
-const valueSnapshot = computed(() => props.config.bindingSnapshots?.value ?? null)
 const valueBinding = computed(() => {
   if (!Array.isArray(props.config.dataBinding)) {
     return null
@@ -44,20 +42,6 @@ const valueBinding = computed(() => {
 
   return props.config.dataBinding.find((binding) => binding.property === 'value') ?? null
 })
-
-const staleMs = computed(() => {
-  const nextValue = Number(props.config.staleMs)
-  return Number.isFinite(nextValue) && nextValue > 0 ? nextValue : DEFAULT_STALE_MS
-})
-
-const visualState = computed(() =>
-  resolveSnapshotVisualState({
-    snapshot: valueSnapshot.value,
-    transportState: props.config.runtimeContext?.previewRuntime?.transportState,
-    staleMs: staleMs.value,
-    now: now.value,
-  }),
-)
 
 const isActive = computed(() => {
   const value = currentValue.value
@@ -81,12 +65,27 @@ const swallowNodeClickAction = computed(() => props.config.swallowNodeClickActio
 const boundTagId = computed(() => {
   return typeof valueBinding.value?.tagId === 'string' ? valueBinding.value.tagId.trim() : ''
 })
+const previewRuntime = computed(() => props.config.runtimeContext?.previewRuntime ?? null)
+const syncCommandSnapshot = computed(() => previewRuntime.value?.syncCommandSnapshot)
+const reportCommandResult = computed(() => previewRuntime.value?.reportCommandResult)
 const buttonDisabled = computed(() => {
-  return visualState.value.isOffline || commandState.value === 'sending'
+  return visualState.value.isOffline || isCommandFeedbackSending(commandFeedback.value)
+})
+
+const displayState = computed(() => {
+  return resolveCommandableDisplay({
+    visualState: visualState.value,
+    commandFeedback: commandFeedback.value,
+    statusTextOptions: {
+      sendingText: '执行中...',
+      successText: '命令已发送',
+      errorText: '命令发送失败',
+    },
+  })
 })
 
 const palette = computed(() => {
-  if (visualState.value.isOffline) {
+  if (displayState.value.tone === 'offline') {
     return {
       backgroundFill: props.config.offlineFill || '#cbd5e1',
       stroke: props.config.offlineStroke || '#94a3b8',
@@ -95,7 +94,7 @@ const palette = computed(() => {
     }
   }
 
-  if (visualState.value.isBadQuality || visualState.value.isUncertainQuality) {
+  if (displayState.value.tone === 'error') {
     return {
       backgroundFill: props.config.errorFill || '#fecaca',
       stroke: props.config.errorStroke || '#ef4444',
@@ -104,7 +103,7 @@ const palette = computed(() => {
     }
   }
 
-  if (visualState.value.isStale) {
+  if (displayState.value.tone === 'warning') {
     return {
       backgroundFill: props.config.staleFill || '#fed7aa',
       stroke: props.config.staleStroke || '#f59e0b',
@@ -113,7 +112,7 @@ const palette = computed(() => {
     }
   }
 
-  if (isActive.value) {
+  if (displayState.value.tone === 'success' || isActive.value) {
     return {
       backgroundFill: props.config.activeFill || '#2563eb',
       stroke: props.config.activeStroke || '#1d4ed8',
@@ -131,15 +130,7 @@ const palette = computed(() => {
 })
 
 const statusText = computed(() => {
-  if (commandState.value === 'sending') {
-    return '执行中...'
-  }
-
-  if (commandMessage.value) {
-    return commandMessage.value
-  }
-
-  return visualState.value.statusText
+  return displayState.value.statusText
 })
 
 const handleClick = async (event) => {
@@ -157,8 +148,12 @@ const handleClick = async (event) => {
     return
   }
 
-  commandState.value = 'sending'
-  commandMessage.value = ''
+  commandFeedback.value = createCommandFeedback({ state: 'sending' })
+
+  const commandValue = resolveButtonCommandValue({
+    currentValue: currentValue.value,
+    commandValueMode: props.config.commandValueMode,
+  })
 
   try {
     const result = await executeCommand.value({
@@ -171,11 +166,40 @@ const handleClick = async (event) => {
       }),
     })
 
-    commandState.value = result?.ok ? 'success' : 'error'
-    commandMessage.value = result?.message || (result?.ok ? '命令已发送' : '命令发送失败')
+    commandFeedback.value = createCommandFeedbackFromResult(result, {
+      successMessage: '命令已发送',
+      errorMessage: '命令发送失败',
+    })
+
+    reportCommandResult.value?.({
+      source: 'arc-button',
+      topic: commandTopic.value,
+      tagId: boundTagId.value,
+      value: commandValue,
+      result,
+    })
+
+    syncCommandSnapshot.value?.({
+      tagId: boundTagId.value,
+      value: commandValue,
+      result,
+    })
   } catch (error) {
-    commandState.value = 'error'
-    commandMessage.value = error instanceof Error ? error.message : '命令发送失败'
+    commandFeedback.value = createCommandFeedback({
+      state: 'error',
+      message: error instanceof Error ? error.message : '命令发送失败',
+    })
+
+    reportCommandResult.value?.({
+      source: 'arc-button',
+      topic: commandTopic.value,
+      tagId: boundTagId.value,
+      value: commandValue,
+      result: {
+        ok: false,
+        message: error instanceof Error ? error.message : '命令发送失败',
+      },
+    })
   }
 }
 

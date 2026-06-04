@@ -137,6 +137,31 @@ const previewCommandGateway = {
   },
 }
 
+const syncCommandSnapshot = ({ tagId, value, result } = {}) => {
+  const normalizedTagId = typeof tagId === 'string' ? tagId.trim() : ''
+
+  if (!normalizedTagId || result?.ok !== true) {
+    return null
+  }
+
+  const nextSnapshot = previewTagRuntime.setSnapshot({
+    tagId: normalizedTagId,
+    value,
+    quality: 'good',
+    timestamp:
+      typeof result?.timestamp === 'string' && result.timestamp.trim()
+        ? result.timestamp.trim()
+        : new Date().toISOString(),
+    connectionState: previewTagRuntime.getConnectionState(),
+  })
+
+  if (nextSnapshot) {
+    syncRuntimeState()
+  }
+
+  return nextSnapshot
+}
+
 const previewRuntime = createPreviewRuntime({
   navigateToScreen: (screenId) => {
     const nextVisitedScreens = [
@@ -221,6 +246,8 @@ const runtimeContext = computed(() =>
       session: previewRuntime.session,
       openModal: previewRuntime.openModal,
       closeModal: previewRuntime.closeModal,
+      reportCommandResult: previewRuntime.reportCommandResult,
+      syncCommandSnapshot,
       executeCommand: previewCommandGateway.execute,
       transportState: runtimeTransportState.value,
       tagCatalogLoadError: tagCatalogLoadError.value,

@@ -96,3 +96,26 @@ test('dispatchNodeTrigger sends command actions through the gateway', async () =
   assert.deepEqual(payloads, [{ topic: 'valve.close', payload: { valveId: 'V-01' } }])
   assert.deepEqual(results, [{ ok: true, message: 'sent' }])
 })
+
+test('reportCommandResult keeps recent command history entries', () => {
+  const runtime = createPreviewRuntime()
+
+  runtime.reportCommandResult({
+    source: 'arc-button',
+    topic: 'pump.start',
+    tagId: 'pump.running',
+    value: true,
+    result: { ok: true, message: 'accepted' },
+    timestamp: '2026-06-04T10:00:00.000Z',
+  })
+
+  assert.equal(runtime.session.commandResults.length, 1)
+  assert.deepEqual(runtime.session.commandResults[0], {
+    source: 'arc-button',
+    topic: 'pump.start',
+    tagId: 'pump.running',
+    value: true,
+    result: { ok: true, message: 'accepted' },
+    timestamp: '2026-06-04T10:00:00.000Z',
+  })
+})

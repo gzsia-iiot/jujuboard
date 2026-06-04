@@ -2,10 +2,17 @@ import { reactive } from 'vue'
 import { createActionExecutor } from '../../utils/actionExecutor.js'
 import { getNodeActionsByIds, getNodeEventsForTrigger } from '../../utils/runtimeEvents.js'
 
+const MAX_COMMAND_RESULT_HISTORY = 20
+
+const normalizeString = (value, fallbackValue = '') => {
+  return typeof value === 'string' ? value.trim() || fallbackValue : fallbackValue
+}
+
 export const createPreviewRuntime = (options = {}) => {
   const session = reactive({
     openModalNodeIds: [],
     actionResults: [],
+    commandResults: [],
   })
 
   const openModal = (nodeId) => {
@@ -45,10 +52,29 @@ export const createPreviewRuntime = (options = {}) => {
     return results
   }
 
+  const reportCommandResult = (entry = {}) => {
+    const nextEntry = {
+      source: normalizeString(entry.source),
+      topic: normalizeString(entry.topic),
+      tagId: normalizeString(entry.tagId),
+      value: entry.value,
+      result: entry.result ?? null,
+      timestamp: normalizeString(entry.timestamp, new Date().toISOString()),
+    }
+
+    session.commandResults.unshift(nextEntry)
+    if (session.commandResults.length > MAX_COMMAND_RESULT_HISTORY) {
+      session.commandResults.splice(MAX_COMMAND_RESULT_HISTORY)
+    }
+
+    return nextEntry
+  }
+
   return {
     session,
     openModal,
     closeModal,
     dispatchNodeTrigger,
+    reportCommandResult,
   }
 }

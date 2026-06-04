@@ -32,9 +32,15 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { KonvaDomOverlay } from '@/components/KonvaDomOverlay.js'
-import { DEFAULT_STALE_MS, resolveSnapshotVisualState } from './snapshotVisualState.js'
+import {
+  createCommandFeedback,
+  createCommandFeedbackFromResult,
+  isCommandFeedbackSending,
+  resolveCommandableDisplay,
+} from './componentStateProtocol.js'
+import { useSnapshotVisualState } from './useSnapshotVisualState.js'
 
 const props = defineProps({
   config: {
@@ -43,23 +49,12 @@ const props = defineProps({
   },
 })
 
-const now = ref(Date.now())
 const draftValue = ref('')
 const isEditing = ref(false)
-const commandState = ref('idle')
-const commandMessage = ref('')
-let timer = null
-
-onMounted(() => {
-  timer = window.setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
-})
-
-onUnmounted(() => {
-  if (timer) {
-    window.clearInterval(timer)
-  }
+const commandFeedback = ref(createCommandFeedback())
+const { visualState } = useSnapshotVisualState({
+  configSource: () => props.config,
+  property: 'value',
 })
 
 const valueBinding = computed(() => {
@@ -69,22 +64,6 @@ const valueBinding = computed(() => {
 
   return props.config.dataBinding.find((binding) => binding.property === 'value') ?? null
 })
-
-const snapshot = computed(() => props.config.bindingSnapshots?.value ?? null)
-
-const staleMs = computed(() => {
-  const nextValue = Number(props.config.staleMs)
-  return Number.isFinite(nextValue) && nextValue > 0 ? nextValue : DEFAULT_STALE_MS
-})
-
-const visualState = computed(() =>
-  resolveSnapshotVisualState({
-    snapshot: snapshot.value,
-    transportState: props.config.runtimeContext?.previewRuntime?.transportState,
-    staleMs: staleMs.value,
-    now: now.value,
-  }),
-)
 
 const currentValue = computed(() => {
   const value = props.config.bindingValues?.value ?? valueBinding.value?.fallbackValue ?? ''
@@ -110,6 +89,9 @@ const commandTopic = computed(() =>
 const boundTagId = computed(() => {
   return typeof valueBinding.value?.tagId === 'string' ? valueBinding.value.tagId.trim() : ''
 })
+const previewRuntime = computed(() => props.config.runtimeContext?.previewRuntime ?? null)
+const syncCommandSnapshot = computed(() => previewRuntime.value?.syncCommandSnapshot)
+const reportCommandResult = computed(() => previewRuntime.value?.reportCommandResult)
 
 const minValue = computed(() => {
   const nextValue = Number(props.config.min)
@@ -138,12 +120,24 @@ const canWrite = computed(() => {
 })
 
 const inputDisabled = computed(
-  () => !canWrite.value || visualState.value.isOffline || commandState.value === 'sending',
+  () => !canWrite.value || visualState.value.isOffline || isCommandFeedbackSending(commandFeedback.value),
 )
 const writeDisabled = computed(() => inputDisabled.value || draftValue.value === '')
 
+const displayState = computed(() => {
+  return resolveCommandableDisplay({
+    visualState: visualState.value,
+    commandFeedback: commandFeedback.value,
+    statusTextOptions: {
+      sendingText: '写入中...',
+      successText: '写入成功',
+      errorText: '写入失败',
+    },
+  })
+})
+
 const palette = computed(() => {
-  if (visualState.value.isOffline) {
+  if (displayState.value.tone === 'offline') {
     return {
       background: '#f8fafc',
       border: '#94a3b8',
@@ -153,7 +147,7 @@ const palette = computed(() => {
     }
   }
 
-  if (visualState.value.isBadQuality || visualState.value.isUncertainQuality) {
+  if (displayState.value.tone === 'error') {
     return {
       background: '#fef2f2',
       border: '#ef4444',
@@ -163,7 +157,7 @@ const palette = computed(() => {
     }
   }
 
-  if (visualState.value.isStale) {
+  if (displayState.value.tone === 'warning') {
     return {
       background: '#fff7ed',
       border: '#f59e0b',
@@ -183,19 +177,11 @@ const palette = computed(() => {
 })
 
 const statusText = computed(() => {
-  if (commandState.value === 'sending') {
-    return '写入中...'
-  }
-
-  if (commandMessage.value) {
-    return commandMessage.value
-  }
-
   if (!commandTopic.value) {
     return '未配置命令主题'
   }
 
-  return visualState.value.statusText
+  return displayState.value.statusText
 })
 
 const normalizeNumber = (value) => {
@@ -229,19 +215,22 @@ const commitDraft = async () => {
 
   const nextValue = normalizeNumber(draftValue.value)
   if (nextValue == null) {
-    commandState.value = 'error'
-    commandMessage.value = '请输入有效数字'
+    commandFeedback.value = createCommandFeedback({
+      state: 'error',
+      message: '请输入有效数字',
+    })
     return
   }
 
-  commandState.value = 'sending'
-  commandMessage.value = ''
+  const clampedValue = clampNumber(nextValue)
+
+  commandFeedback.value = createCommandFeedback({ state: 'sending' })
 
   try {
     const payload = {
       [typeof props.config.commandValueKey === 'string' && props.config.commandValueKey.trim()
         ? props.config.commandValueKey.trim()
-        : 'value']: clampNumber(nextValue),
+        : 'value']: clampedValue,
     }
 
     if (boundTagId.value) {
@@ -253,18 +242,48 @@ const commitDraft = async () => {
       payload,
     })
 
-    commandState.value = result?.ok ? 'success' : 'error'
-    commandMessage.value = result?.message || (result?.ok ? '写入成功' : '写入失败')
-    draftValue.value = formatDraftValue(nextValue)
+    commandFeedback.value = createCommandFeedbackFromResult(result, {
+      successMessage: '写入成功',
+      errorMessage: '写入失败',
+    })
+
+    reportCommandResult.value?.({
+      source: 'arc-numeric-input',
+      topic: commandTopic.value,
+      tagId: boundTagId.value,
+      value: clampedValue,
+      result,
+    })
+
+    syncCommandSnapshot.value?.({
+      tagId: boundTagId.value,
+      value: clampedValue,
+      result,
+    })
+
+    draftValue.value = formatDraftValue(clampedValue)
   } catch (error) {
-    commandState.value = 'error'
-    commandMessage.value = error instanceof Error ? error.message : '写入失败'
+    commandFeedback.value = createCommandFeedback({
+      state: 'error',
+      message: error instanceof Error ? error.message : '写入失败',
+    })
+
+    reportCommandResult.value?.({
+      source: 'arc-numeric-input',
+      topic: commandTopic.value,
+      tagId: boundTagId.value,
+      value: clampedValue,
+      result: {
+        ok: false,
+        message: error instanceof Error ? error.message : '写入失败',
+      },
+    })
   }
 }
 
 const handleFocus = () => {
   isEditing.value = true
-  commandMessage.value = ''
+  commandFeedback.value = createCommandFeedback()
 }
 
 const handleBlur = async () => {
@@ -363,7 +382,7 @@ const buttonStyle = computed(() => ({
 }))
 
 const statusStyle = computed(() => ({
-  color: commandState.value === 'error' ? '#b91c1c' : palette.value.status,
+  color: commandFeedback.value.state === 'error' ? '#b91c1c' : palette.value.status,
   fontSize: '11px',
   lineHeight: '1.2',
   whiteSpace: 'nowrap',
