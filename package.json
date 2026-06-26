@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "gen-elements": "node scripts/generate-elements.js",
+    "test": "node scripts/run-tests.js",
     "format": "prettier --write src/"
   },
   "dependencies": {
