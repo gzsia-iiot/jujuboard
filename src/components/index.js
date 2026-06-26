@@ -17,6 +17,7 @@ import ArcNumericInput from '@/elements/ArcNumericInput.vue'
 import ArcIframe from '@/elements/ArcIframe.vue'
 import ArcModalIframe from '@/elements/ArcModalIframe.vue'
 import ArcTime from '@/elements/ArcTime.vue'
+import ArcText from '@/elements/ArcText.vue'
 
 export const setupGlobalComponents = (app) => {
   app.use(ArcoVue, {
@@ -38,4 +39,5 @@ export const setupGlobalComponents = (app) => {
   app.component('ArcIframe', ArcIframe)
   app.component('ArcModalIframe', ArcModalIframe)
   app.component('ArcTime', ArcTime)
+  app.component('ArcText', ArcText)
 }

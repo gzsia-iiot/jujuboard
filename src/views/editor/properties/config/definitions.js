@@ -15,6 +15,18 @@ const horizontalAlignOptions = [
   { label: '右对齐', value: 'right' },
 ]
 
+const verticalAlignOptions = [
+  { label: '顶部', value: 'top' },
+  { label: '居中', value: 'middle' },
+  { label: '底部', value: 'bottom' },
+]
+
+const wrapOptions = [
+  { label: '自动换行', value: 'word' },
+  { label: '不换行', value: 'none' },
+  { label: '字符换行', value: 'char' },
+]
+
 const iframeSourceOptions = [
   { label: '组态画面', value: 'screen' },
   { label: '外部 URL', value: 'url' },
@@ -315,6 +327,55 @@ const timeDisplayProps = [
   },
 ]
 
+const textDisplayProps = [
+  {
+    title: '尺寸',
+    items: [
+      { label: '宽度', key: 'width', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '高度', key: 'height', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '内边距', key: 'padding', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '圆角', key: 'cornerRadius', type: EDITOR_TYPES.NUMBER, min: 0 },
+    ],
+  },
+  {
+    title: '文本内容',
+    items: [
+      { label: '内容', key: 'text', type: EDITOR_TYPES.TEXT },
+      {
+        label: '换行',
+        key: 'wrap',
+        type: EDITOR_TYPES.SELECT,
+        options: wrapOptions,
+      },
+    ],
+  },
+  {
+    title: '文本样式',
+    items: [
+      { label: '字号', key: 'fontSize', type: EDITOR_TYPES.NUMBER, min: 8 },
+      { label: '颜色', key: 'fill', type: EDITOR_TYPES.COLOR },
+      { label: '背景颜色', key: 'backgroundFill', type: EDITOR_TYPES.COLOR },
+      { label: '边框颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '边框宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 0 },
+      {
+        label: '水平对齐',
+        key: 'align',
+        type: EDITOR_TYPES.SELECT,
+        options: horizontalAlignOptions,
+      },
+      {
+        label: '垂直对齐',
+        key: 'verticalAlign',
+        type: EDITOR_TYPES.SELECT,
+        options: verticalAlignOptions,
+      },
+      { label: '字体', key: 'fontFamily', type: EDITOR_TYPES.TEXT },
+      { label: '字重风格', key: 'fontStyle', type: EDITOR_TYPES.TEXT },
+      { label: '行高', key: 'lineHeight', type: EDITOR_TYPES.NUMBER, min: 0.5, step: 0.1 },
+    ],
+  },
+]
+
 const variableDisplayProps = [
   {
     title: '尺寸',
@@ -559,6 +620,8 @@ export const getNodeConfig = (node, options = {}) => {
     config = [...config, ...variableDisplayProps]
   } else if (node.component === 'arc-time') {
     config = [...config, ...timeDisplayProps]
+  } else if (node.component === 'arc-text') {
+    config = [...config, ...textDisplayProps]
   } else if (node.component === 'arc-status-light') {
     config = [...config, ...statusLightProps]
   } else if (node.component === 'arc-button') {
