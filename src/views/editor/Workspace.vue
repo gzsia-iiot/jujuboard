@@ -164,7 +164,7 @@
           />
         </div>
       </ar-layout-content>
-      <ar-layout-sider :width="280">
+      <ar-layout-sider :width="350">
         <div class="h-full flex flex-col">
           <div class="flex-1 overflow-hidden">
             <PropertyPanel></PropertyPanel>

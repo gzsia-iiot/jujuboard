@@ -250,6 +250,71 @@ const textProps = [
   },
 ]
 
+const timeDisplayProps = [
+  {
+    title: '尺寸',
+    items: [
+      { label: '宽度', key: 'width', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '高度', key: 'height', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '内边距', key: 'padding', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '圆角', key: 'cornerRadius', type: EDITOR_TYPES.NUMBER, min: 0 },
+    ],
+  },
+  {
+    title: '时间格式',
+    items: [
+      {
+        label: '格式',
+        key: 'format',
+        type: EDITOR_TYPES.TEXT,
+        placeholder: 'YYYY-MM-DD HH:mm:ss',
+      },
+      {
+        label: '常用格式',
+        key: 'format',
+        type: EDITOR_TYPES.SELECT,
+        options: [
+          { label: 'YYYY-MM-DD', value: 'YYYY-MM-DD' },
+          { label: 'HH:mm:ss', value: 'HH:mm:ss' },
+          { label: 'YYYY-MM-DD HH:mm:ss', value: 'YYYY-MM-DD HH:mm:ss' },
+          { label: 'YYYY-MM-DD HH:mm:ss dddd', value: 'YYYY-MM-DD HH:mm:ss dddd' },
+          { label: 'YYYY年MM月DD HH:mm:ss', value: 'YYYY年MM月DD HH:mm:ss' },
+          { label: 'YYYY年MM月DD HH:mm:ss dddd', value: 'YYYY年MM月DD HH:mm:ss dddd' },
+        ],
+      },
+      {
+        label: '语言',
+        key: 'lang',
+        type: EDITOR_TYPES.SELECT,
+        options: [
+          { label: '中文-简体', value: 'zh-cn' },
+          { label: '中文-繁体', value: 'zh-hk' },
+          { label: '英文', value: 'en' },
+        ],
+      },
+    ],
+  },
+  {
+    title: '文本样式',
+    items: [
+      { label: '字号', key: 'fontSize', type: EDITOR_TYPES.NUMBER, min: 8 },
+      { label: '颜色', key: 'fill', type: EDITOR_TYPES.COLOR },
+      { label: '背景颜色', key: 'backgroundFill', type: EDITOR_TYPES.COLOR },
+      { label: '边框颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '边框宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 0 },
+      {
+        label: '水平对齐',
+        key: 'align',
+        type: EDITOR_TYPES.SELECT,
+        options: horizontalAlignOptions,
+      },
+      { label: '字体', key: 'fontFamily', type: EDITOR_TYPES.TEXT },
+      { label: '字重风格', key: 'fontStyle', type: EDITOR_TYPES.TEXT },
+      { label: '行高', key: 'lineHeight', type: EDITOR_TYPES.NUMBER, min: 0.5, step: 0.1 },
+    ],
+  },
+]
+
 const variableDisplayProps = [
   {
     title: '尺寸',
@@ -492,6 +557,8 @@ export const getNodeConfig = (node, options = {}) => {
     config = [...config, ...textProps]
   } else if (node.component === 'arc-tags') {
     config = [...config, ...variableDisplayProps]
+  } else if (node.component === 'arc-time') {
+    config = [...config, ...timeDisplayProps]
   } else if (node.component === 'arc-status-light') {
     config = [...config, ...statusLightProps]
   } else if (node.component === 'arc-button') {

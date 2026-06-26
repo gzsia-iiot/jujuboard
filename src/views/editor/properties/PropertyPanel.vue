@@ -43,11 +43,14 @@
             :key="item.key"
             class="flex items-center justify-between group min-h-[28px]"
           >
-            <label class="text-sm text-gray-600 w-24 truncate select-none" :title="item.label">
+            <label
+              class="text-sm text-gray-600 w-20 truncate select-none shrink-0"
+              :title="item.label"
+            >
               {{ item.label }}
             </label>
 
-            <div class="flex-1 ml-2 flex">
+            <div class="flex-1 ml-2 flex min-w-0">
               <!-- 动态组件 -->
               <component
                 :is="getEditorComponent(item.type)"

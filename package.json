@@ -13,6 +13,7 @@
   "dependencies": {
     "@arco-design/web-vue": "^2.57.0",
     "@tailwindcss/vite": "^4.2.2",
+    "dayjs": "^1.11.21",
     "konva": "^10.2.5",
     "lodash-es": "^4.17.21",
     "mqtt": "^5.15.1",

@@ -304,6 +304,28 @@ export const builtInControllerElements = [
     defaultOpen: true,
     previewType: 'modal-iframe',
   },
+  {
+    id: 'datetime',
+    name: '时间',
+    component: 'arc-time',
+    category: '数据组件',
+    width: 330,
+    height: 40,
+    format: 'YYYY-MM-DD HH:mm:ss dddd',
+    lang: 'zh-cn',
+    fontSize: 24,
+    lineHeight: 1.2,
+    fill: '#0f172a',
+    backgroundFill: 'transparent',
+    stroke: 'transparent',
+    strokeWidth: 0,
+    cornerRadius: 0,
+    padding: 12,
+    align: 'center',
+    fontFamily: 'Arial',
+    fontStyle: 'normal',
+    url: '/icons/clock.svg',
+  },
 ]
 
 export const builtInEditorElements = [...builtInShapeElements, ...builtInControllerElements]

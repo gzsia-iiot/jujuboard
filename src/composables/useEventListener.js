@@ -1,29 +1,29 @@
-import { isRef, onMounted, onUnmounted, unref, watch } from 'vue';
+import { isRef, onMounted, onUnmounted, unref, watch } from 'vue'
 
 export const useEventListener = (target, event, handler) => {
   const eventHandler = (event) => {
-    handler(event);
-  };
+    handler(event)
+  }
   if (isRef(target)) {
     watch(target, (value, oldValue) => {
-      oldValue?.removeEventListener(event, eventHandler);
-      value?.addEventListener(event, eventHandler);
-    });
+      oldValue?.removeEventListener(event, eventHandler)
+      value?.addEventListener(event, eventHandler)
+    })
   } else {
     onMounted(() => {
-      target.addEventListener(event, eventHandler);
-    });
+      target.addEventListener(event, eventHandler)
+    })
   }
 
   const removeEventListener = () => {
-    unref(target)?.removeEventListener(event, eventHandler);
-  };
+    unref(target)?.removeEventListener(event, eventHandler)
+  }
 
   onUnmounted(() => {
-    removeEventListener();
-  });
+    removeEventListener()
+  })
 
-  return removeEventListener;
-};
+  return removeEventListener
+}
 
-export default useEventListener;
+export default useEventListener
