@@ -1456,13 +1456,17 @@ const openPreview = () => {
     query: screenId ? { screenId } : undefined,
   })
 
-  const previewWindow = window.open(previewTarget.href, '_blank', 'noopener')
-  if (!previewWindow) {
-    router.push(previewTarget)
-    return false
-  }
+  // 通过 <a target="_blank"> 触发打开新标签，避免被浏览器判定为弹窗而拦截，
+  // 同时不会修改当前编辑器路由。
+  const link = document.createElement('a')
+  link.href = previewTarget.href
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
 
-  previewWindow.focus?.()
   return true
 }
 
