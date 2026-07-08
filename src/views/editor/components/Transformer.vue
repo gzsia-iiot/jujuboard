@@ -42,7 +42,7 @@ const hasSelectedNode = computed(() => {
 })
 
 const arrowComponents = new Set(['arc-arrow'])
-const pointLineComponents = new Set(['arc-line'])
+const pointLineComponents = new Set(['arc-line', 'arc-pipeline'])
 
 const selectedNodes = computed(() => getSelectedNodes())
 

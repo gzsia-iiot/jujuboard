@@ -10,6 +10,8 @@ export const createActionExecutor = (options = {}) => {
   const openModal = typeof options.openModal === 'function' ? options.openModal : () => {}
   const navigateToScreen =
     typeof options.navigateToScreen === 'function' ? options.navigateToScreen : () => {}
+  const updateNodeProperty =
+    typeof options.updateNodeProperty === 'function' ? options.updateNodeProperty : () => {}
   const commandGateway =
     options.commandGateway && typeof options.commandGateway.execute === 'function'
       ? options.commandGateway
@@ -48,6 +50,16 @@ export const createActionExecutor = (options = {}) => {
         topic,
         payload: action.commandPayload ?? {},
       })
+    }
+
+    if (type === 'control-pipeline') {
+      const targetNodeId = normalizeString(action.targetNodeId)
+      if (!targetNodeId) {
+        return { ok: false, message: 'missing target pipeline node id' }
+      }
+
+      updateNodeProperty(targetNodeId, 'flowEnabled', action.flowEnabled !== false)
+      return { ok: true }
     }
 
     return { ok: false, message: `unsupported action type: ${type || 'unknown'}` }

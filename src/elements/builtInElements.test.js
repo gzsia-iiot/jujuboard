@@ -37,3 +37,10 @@ test('status light, button, and numeric input expose snapshot-compatible value b
     },
   ])
 })
+
+test('pipeline exposes flow state and speed bindings', () => {
+  const props = getBindablePropsForComponent('arc-pipeline')
+
+  assert.ok(props.some((item) => item.key === 'flowEnabled' && item.valueType === 'boolean'))
+  assert.ok(props.some((item) => item.key === 'flowSpeed' && item.valueType === 'number'))
+})

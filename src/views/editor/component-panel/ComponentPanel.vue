@@ -182,6 +182,27 @@ const handleDragEnd = (event) => {
     left center;
 }
 
+.shape-preview-pipeline {
+  width: 36px;
+  height: 0;
+  border: none;
+  border-top: 4px solid #64748b;
+  background: transparent;
+  position: relative;
+}
+
+.shape-preview-pipeline::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -7px;
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 10px solid #64748b;
+}
+
 .shape-preview-default {
   border-radius: 10px;
 }

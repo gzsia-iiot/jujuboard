@@ -162,6 +162,16 @@ const syncCommandSnapshot = ({ tagId, value, result } = {}) => {
   return nextSnapshot
 }
 
+const updateNodeProperty = (nodeId, property, value) => {
+  const node = nodeList.value.find((item) => item.id === nodeId)
+  if (!node || !property) {
+    return { ok: false, message: 'target node or property missing' }
+  }
+
+  node[property] = value
+  return { ok: true }
+}
+
 const previewRuntime = createPreviewRuntime({
   navigateToScreen: (screenId) => {
     const nextVisitedScreens = [
@@ -176,6 +186,7 @@ const previewRuntime = createPreviewRuntime({
       },
     })
   },
+  updateNodeProperty,
   commandGateway: previewCommandGateway,
 })
 

@@ -35,6 +35,19 @@ test('getNodeConfig exposes editor groups for new HMI controls', () => {
   assert.ok(numericInputGroups.some((group) => group.section === 'data'))
 })
 
+test('getNodeConfig exposes pipeline style and flow animation groups', () => {
+  const pipelineGroups = getNodeConfig({ component: 'arc-pipeline' })
+
+  assert.ok(pipelineGroups.some((group) => group.title === '管线样式'))
+  assert.ok(pipelineGroups.some((group) => group.title === '流动动画'))
+  assert.ok(pipelineGroups.some((group) => group.section === 'data'))
+  assert.ok(
+    pipelineGroups
+      .flatMap((group) => group.items)
+      .some((item) => item.key === 'flowEnabled'),
+  )
+})
+
 test('getMultiNodeConfig keeps only shared basic fields for mixed selections', () => {
   const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'konva-text' }])
 

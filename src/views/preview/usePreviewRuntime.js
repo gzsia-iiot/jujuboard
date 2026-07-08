@@ -35,6 +35,7 @@ export const createPreviewRuntime = (options = {}) => {
   const executor = createActionExecutor({
     openModal,
     navigateToScreen: options.navigateToScreen,
+    updateNodeProperty: options.updateNodeProperty,
     commandGateway: options.commandGateway,
   })
 

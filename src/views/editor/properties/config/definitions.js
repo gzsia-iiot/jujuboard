@@ -32,6 +32,18 @@ const iframeSourceOptions = [
   { label: '外部 URL', value: 'url' },
 ]
 
+const lineCapOptions = [
+  { label: '平头', value: 'butt' },
+  { label: '圆头', value: 'round' },
+  { label: '方头', value: 'square' },
+]
+
+const lineJoinOptions = [
+  { label: '尖角', value: 'miter' },
+  { label: '圆角', value: 'round' },
+  { label: '斜角', value: 'bevel' },
+]
+
 const PROPERTY_SECTIONS = {
   BASIC: 'basic',
   DATA: 'data',
@@ -224,6 +236,40 @@ const connectorStyleProps = [
     items: [
       { label: '颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
       { label: '宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 1 },
+    ],
+  },
+]
+
+const pipelineProps = [
+  {
+    title: '管线样式',
+    items: [
+      { label: '管线颜色', key: 'stroke', type: EDITOR_TYPES.COLOR },
+      { label: '管线宽度', key: 'strokeWidth', type: EDITOR_TYPES.NUMBER, min: 1 },
+      {
+        label: '端点样式',
+        key: 'lineCap',
+        type: EDITOR_TYPES.SELECT,
+        options: lineCapOptions,
+      },
+      {
+        label: '拐角样式',
+        key: 'lineJoin',
+        type: EDITOR_TYPES.SELECT,
+        options: lineJoinOptions,
+      },
+    ],
+  },
+  {
+    title: '流动动画',
+    items: [
+      { label: '启用流动', key: 'flowEnabled', type: EDITOR_TYPES.SWITCH },
+      { label: '流动颜色', key: 'flowColor', type: EDITOR_TYPES.COLOR },
+      { label: '流动宽度', key: 'flowWidth', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '流动速度', key: 'flowSpeed', type: EDITOR_TYPES.NUMBER, min: 0 },
+      { label: '流动段长度', key: 'flowDashLength', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '流动间隔长度', key: 'flowDashGap', type: EDITOR_TYPES.NUMBER, min: 1 },
+      { label: '反向流动', key: 'flowReverse', type: EDITOR_TYPES.SWITCH },
     ],
   },
 ]
@@ -614,6 +660,8 @@ export const getNodeConfig = (node, options = {}) => {
     config = [...config, ...connectorSizeProps, ...connectorStyleProps, ...arrowProps]
   } else if (node.component === 'arc-polyline') {
     config = [...config, ...connectorSizeProps, ...connectorStyleProps, ...polylineProps]
+  } else if (node.component === 'arc-pipeline') {
+    config = [...config, ...connectorSizeProps, ...pipelineProps]
   } else if (node.component === 'konva-text') {
     config = [...config, ...textProps]
   } else if (node.component === 'arc-tags') {

@@ -30,6 +30,14 @@ const lineBindableProps = [
   createBindableProp('stroke', '线条颜色', 'color'),
 ]
 
+const pipelineBindableProps = [
+  ...commonPositionBindings,
+  createBindableProp('width', '宽度', 'number'),
+  createBindableProp('stroke', '管线颜色', 'color'),
+  createBindableProp('flowEnabled', '流动状态', 'boolean'),
+  createBindableProp('flowSpeed', '流动速度', 'number'),
+]
+
 const arcTagsBindableProps = [createBindableProp('value', '变量值', 'text')]
 const statusLightBindableProps = [createBindableProp('value', '状态值', 'boolean')]
 const buttonBindableProps = [createBindableProp('value', '状态值', 'boolean')]
@@ -121,6 +129,38 @@ export const builtInShapeElements = [
     lineCap: 'round',
     bindableProps: lineBindableProps,
     url: '/icons/arrow-right.svg',
+  },
+  {
+    id: 'connector-pipeline',
+    name: '管道',
+    component: 'arc-pipeline',
+    category: '连接线',
+    points: [0, 0, 220, 0],
+    width: 220,
+    height: 1,
+    stroke: '#64748b',
+    strokeWidth: 6,
+    lineCap: 'round',
+    lineJoin: 'round',
+    flowColor: '#38bdf8',
+    flowWidth: 4,
+    flowEnabled: true,
+    flowSpeed: 60,
+    flowDashLength: 12,
+    flowDashGap: 8,
+    flowReverse: false,
+    bindableProps: pipelineBindableProps,
+    dataBinding: [
+      {
+        id: 'binding-flow-enabled',
+        property: 'flowEnabled',
+        tagId: 'demo.pipeline.flowing',
+        fallbackValue: true,
+        enabled: true,
+        valueType: 'boolean',
+      },
+    ],
+    url: '/icons/pipeline.svg',
   },
 ]
 

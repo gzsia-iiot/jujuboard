@@ -63,6 +63,25 @@
             "
           />
         </template>
+
+        <template v-else-if="actionItem.type === 'control-pipeline'">
+          <ar-select
+            size="small"
+            allow-clear
+            placeholder="目标管线节点"
+            :model-value="actionItem.targetNodeId || ''"
+            :options="pipelineNodeOptions"
+            @change="(value) => commitActionChange(actionItem.id, 'targetNodeId', value)"
+          />
+          <div class="flex items-center justify-between text-xs text-gray-600">
+            <span>启用流动</span>
+            <ar-switch
+              size="small"
+              :model-value="actionItem.flowEnabled !== false"
+              @change="(value) => commitActionChange(actionItem.id, 'flowEnabled', value)"
+            />
+          </div>
+        </template>
       </div>
 
       <ar-button long size="small" type="outline" @click="addAction">新增动作</ar-button>
@@ -81,6 +100,7 @@ const actionTypeOptions = [
   { label: '打开弹窗', value: 'open-modal' },
   { label: '跳转画面', value: 'navigate-screen' },
   { label: '发送命令', value: 'send-command' },
+  { label: '控制管线', value: 'control-pipeline' },
 ]
 
 const props = defineProps({
@@ -108,6 +128,15 @@ const normalizedActions = computed(() => {
 const modalNodeOptions = computed(() => {
   return nodeList.value
     .filter((node) => node.component === 'arc-modal-iframe')
+    .map((node) => ({
+      label: `${node.name || node.component} · ${node.id.slice(0, 8)}`,
+      value: node.id,
+    }))
+})
+
+const pipelineNodeOptions = computed(() => {
+  return nodeList.value
+    .filter((node) => node.component === 'arc-pipeline')
     .map((node) => ({
       label: `${node.name || node.component} · ${node.id.slice(0, 8)}`,
       value: node.id,
@@ -184,6 +213,12 @@ const commitActionChange = (actionId, field, value) => {
       delete targetAction.targetScreenId
       targetAction.commandTopic = targetAction.commandTopic || ''
       targetAction.commandPayload = targetAction.commandPayload ?? {}
+    } else if (value === 'control-pipeline') {
+      delete targetAction.targetScreenId
+      delete targetAction.commandTopic
+      delete targetAction.commandPayload
+      targetAction.targetNodeId = targetAction.targetNodeId || ''
+      targetAction.flowEnabled = targetAction.flowEnabled !== false
     }
   }
 

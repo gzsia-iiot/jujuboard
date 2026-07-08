@@ -75,6 +75,64 @@ test('send-command action delegates to command gateway and returns the gateway r
   assert.deepEqual(result, { ok: true, message: 'command accepted' })
 })
 
+test('control-pipeline action updates the target pipeline flowEnabled property', async () => {
+  const mutations = []
+  const executor = createActionExecutor({
+    openModal: () => {},
+    navigateToScreen: () => {},
+    updateNodeProperty: (nodeId, property, value) => {
+      mutations.push({ nodeId, property, value })
+      return { ok: true }
+    },
+    commandGateway: {
+      execute: async () => ({ ok: true }),
+    },
+  })
+
+  const startResult = await executor.execute({
+    id: 'action-start-flow',
+    type: 'control-pipeline',
+    targetNodeId: 'pipeline-1',
+    flowEnabled: true,
+  })
+
+  assert.equal(startResult.ok, true)
+  assert.deepEqual(mutations, [{ nodeId: 'pipeline-1', property: 'flowEnabled', value: true }])
+
+  const stopResult = await executor.execute({
+    id: 'action-stop-flow',
+    type: 'control-pipeline',
+    targetNodeId: 'pipeline-1',
+    flowEnabled: false,
+  })
+
+  assert.equal(stopResult.ok, true)
+  assert.deepEqual(mutations[mutations.length - 1], {
+    nodeId: 'pipeline-1',
+    property: 'flowEnabled',
+    value: false,
+  })
+})
+
+test('control-pipeline action fails when target node id is missing', async () => {
+  const executor = createActionExecutor({
+    openModal: () => {},
+    navigateToScreen: () => {},
+    updateNodeProperty: () => ({ ok: true }),
+    commandGateway: {
+      execute: async () => ({ ok: true }),
+    },
+  })
+
+  const result = await executor.execute({
+    id: 'action-missing-target',
+    type: 'control-pipeline',
+  })
+
+  assert.equal(result.ok, false)
+  assert.match(result.message, /missing target pipeline node id/)
+})
+
 test('executeMany runs actions in order and keeps successful results', async () => {
   const calls = []
   const executor = createActionExecutor({
