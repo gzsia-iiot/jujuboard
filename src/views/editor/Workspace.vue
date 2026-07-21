@@ -56,6 +56,11 @@
 
           <div ref="stageViewport" class="absolute stage-viewport" :style="stageViewportStyle">
             <div class="canvas-background" :style="[canvasAreaStyle, canvasBackgroundStyle]"></div>
+            <div
+              v-if="canvasState.showGrid"
+              class="canvas-grid"
+              :style="[canvasAreaStyle, canvasGridStyle]"
+            ></div>
 
             <div
               v-if="hasVisibleRulers && visualFeedbackVisibility.showPointerVertical"
@@ -501,6 +506,7 @@ const {
   canvasBoundsStyle,
   canvasAreaStyle,
   canvasBackgroundStyle,
+  canvasGridStyle,
   canvasInfoText,
   centerCanvas,
   updateContainerSize,

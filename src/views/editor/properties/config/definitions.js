@@ -7,6 +7,7 @@ export const EDITOR_TYPES = {
   SLIDER: 'slider',
   SWITCH: 'switch',
   SELECT: 'select',
+  IMAGE: 'image',
 }
 
 const horizontalAlignOptions = [
@@ -30,6 +31,13 @@ const wrapOptions = [
 const iframeSourceOptions = [
   { label: '组态画面', value: 'screen' },
   { label: '外部 URL', value: 'url' },
+]
+
+const backgroundImageFitOptions = [
+  { label: '覆盖', value: 'cover' },
+  { label: '包含', value: 'contain' },
+  { label: '平铺', value: 'repeat' },
+  { label: '原图', value: 'none' },
 ]
 
 const lineCapOptions = [
@@ -101,6 +109,17 @@ export const getCanvasConfig = () =>
             label: '背景颜色',
             key: 'themeSettings.canvasBackground',
             type: EDITOR_TYPES.COLOR,
+          },
+          {
+            label: '背景图片',
+            key: 'themeSettings.canvasBackgroundImage',
+            type: EDITOR_TYPES.IMAGE,
+          },
+          {
+            label: '背景填充',
+            key: 'themeSettings.canvasBackgroundImageFit',
+            type: EDITOR_TYPES.SELECT,
+            options: backgroundImageFitOptions,
           },
           { label: '默认填充', key: 'themeSettings.defaultFill', type: EDITOR_TYPES.COLOR },
           { label: '默认边框', key: 'themeSettings.defaultStroke', type: EDITOR_TYPES.COLOR },
@@ -271,6 +290,13 @@ const pipelineProps = [
       { label: '流动间隔长度', key: 'flowDashGap', type: EDITOR_TYPES.NUMBER, min: 1 },
       { label: '反向流动', key: 'flowReverse', type: EDITOR_TYPES.SWITCH },
     ],
+  },
+]
+
+const imageProps = [
+  {
+    title: '图片',
+    items: [{ label: '图片文件', key: 'imageUrl', type: EDITOR_TYPES.IMAGE }],
   },
 ]
 
@@ -662,6 +688,8 @@ export const getNodeConfig = (node, options = {}) => {
     config = [...config, ...connectorSizeProps, ...connectorStyleProps, ...polylineProps]
   } else if (node.component === 'arc-pipeline') {
     config = [...config, ...connectorSizeProps, ...pipelineProps]
+  } else if (node.component === 'arc-custom-image') {
+    config = [...config, ...rectSizeProps, ...imageProps]
   } else if (node.component === 'konva-text') {
     config = [...config, ...textProps]
   } else if (node.component === 'arc-tags') {

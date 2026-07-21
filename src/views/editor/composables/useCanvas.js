@@ -197,18 +197,47 @@ export function useCanvas(getStage) {
 
   const canvasBackgroundStyle = computed(() => {
     const bgColor = settingsStore.themeSettings.canvasBackground || '#ffffff'
-    const scaleX = viewportState.value.scaleX
-    const gridPatternStyle = getGridPatternStyle(scaleX)
+    const bgImage = settingsStore.themeSettings.canvasBackgroundImage
+    const fit = settingsStore.themeSettings.canvasBackgroundImageFit || 'cover'
 
-    if (!canvasState.showGrid) {
-      return {
-        backgroundColor: bgColor,
+    const style = {
+      backgroundColor: bgColor,
+    }
+
+    if (bgImage) {
+      style.backgroundImage = `url(${bgImage})`
+      style.backgroundPosition = 'center'
+
+      if (fit === 'cover') {
+        style.backgroundSize = 'cover'
+        style.backgroundRepeat = 'no-repeat'
+      } else if (fit === 'contain') {
+        style.backgroundSize = 'contain'
+        style.backgroundRepeat = 'no-repeat'
+      } else if (fit === 'repeat') {
+        style.backgroundSize = 'auto'
+        style.backgroundRepeat = 'repeat'
+      } else {
+        style.backgroundSize = 'auto'
+        style.backgroundRepeat = 'no-repeat'
       }
     }
 
+    return style
+  })
+
+  const canvasGridStyle = computed(() => {
+    if (!canvasState.showGrid) {
+      return {}
+    }
+
+    const gridPatternStyle = getGridPatternStyle(viewportState.value.scaleX)
+    if (!gridPatternStyle) {
+      return {}
+    }
+
     return {
-      backgroundColor: bgColor,
-      ...(gridPatternStyle || {}),
+      ...gridPatternStyle,
       backgroundRepeat: 'repeat',
     }
   })
@@ -1117,6 +1146,7 @@ export function useCanvas(getStage) {
     canvasBoundsStyle,
     canvasAreaStyle,
     canvasBackgroundStyle,
+    canvasGridStyle,
     canvasInfoText,
 
     // ========== 缩放方法 ==========

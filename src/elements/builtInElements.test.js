@@ -44,3 +44,10 @@ test('pipeline exposes flow state and speed bindings', () => {
   assert.ok(props.some((item) => item.key === 'flowEnabled' && item.valueType === 'boolean'))
   assert.ok(props.some((item) => item.key === 'flowSpeed' && item.valueType === 'number'))
 })
+
+test('custom image exposes image url binding', () => {
+  const props = getBindablePropsForComponent('arc-custom-image')
+
+  assert.ok(props.some((item) => item.key === 'imageUrl' && item.valueType === 'text'))
+  assert.ok(props.some((item) => item.key === 'width' && item.valueType === 'number'))
+})

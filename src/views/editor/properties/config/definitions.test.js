@@ -9,6 +9,14 @@ test('getCanvasConfig marks all canvas groups as basic section', () => {
   assert.ok(groups.every((group) => group.section === 'basic'))
 })
 
+test('getCanvasConfig exposes canvas background image settings', () => {
+  const groups = getCanvasConfig()
+  const allItems = groups.flatMap((group) => group.items)
+
+  assert.ok(allItems.some((item) => item.key === 'themeSettings.canvasBackgroundImage'))
+  assert.ok(allItems.some((item) => item.key === 'themeSettings.canvasBackgroundImageFit'))
+})
+
 test('getNodeConfig returns basic groups only for non-bindable nodes', () => {
   const groups = getNodeConfig({ component: 'konva-text' })
 
@@ -45,6 +53,17 @@ test('getNodeConfig exposes pipeline style and flow animation groups', () => {
     pipelineGroups
       .flatMap((group) => group.items)
       .some((item) => item.key === 'flowEnabled'),
+  )
+})
+
+test('getNodeConfig exposes custom image upload group', () => {
+  const imageGroups = getNodeConfig({ component: 'arc-custom-image' })
+
+  assert.ok(imageGroups.some((group) => group.title === '图片'))
+  assert.ok(
+    imageGroups
+      .flatMap((group) => group.items)
+      .some((item) => item.key === 'imageUrl'),
   )
 })
 

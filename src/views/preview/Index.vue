@@ -279,9 +279,36 @@ const stageShellStyle = computed(() => ({
   transformOrigin: 'top left',
 }))
 
-const canvasBackgroundStyle = computed(() => ({
-  background: themeSettings.value.canvasBackground || '#ffffff',
-}))
+const canvasBackgroundStyle = computed(() => {
+  const bgColor = themeSettings.value.canvasBackground || '#ffffff'
+  const bgImage = themeSettings.value.canvasBackgroundImage
+  const fit = themeSettings.value.canvasBackgroundImageFit || 'cover'
+
+  const style = {
+    backgroundColor: bgColor,
+  }
+
+  if (bgImage) {
+    style.backgroundImage = `url(${bgImage})`
+    style.backgroundPosition = 'center'
+
+    if (fit === 'cover') {
+      style.backgroundSize = 'cover'
+      style.backgroundRepeat = 'no-repeat'
+    } else if (fit === 'contain') {
+      style.backgroundSize = 'contain'
+      style.backgroundRepeat = 'no-repeat'
+    } else if (fit === 'repeat') {
+      style.backgroundSize = 'auto'
+      style.backgroundRepeat = 'repeat'
+    } else {
+      style.backgroundSize = 'auto'
+      style.backgroundRepeat = 'no-repeat'
+    }
+  }
+
+  return style
+})
 
 const getNodeRenderConfig = (node) =>
   createNodeRenderConfig(node, runtimeContext.value, false, runtimeSnapshots.value)

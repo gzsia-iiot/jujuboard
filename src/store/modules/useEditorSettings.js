@@ -187,10 +187,7 @@ export const useEditorSettingsStore = defineStore(
       canvasState.snapToGrid = nextCanvasState.snapToGrid
       canvasState.showCanvasInfo = nextCanvasState.showCanvasInfo
 
-      themeSettings.canvasBackground = nextThemeSettings.canvasBackground
-      themeSettings.defaultFill = nextThemeSettings.defaultFill
-      themeSettings.defaultStroke = nextThemeSettings.defaultStroke
-      themeSettings.defaultStrokeWidth = nextThemeSettings.defaultStrokeWidth
+      Object.assign(themeSettings, nextThemeSettings)
 
       return document
     }

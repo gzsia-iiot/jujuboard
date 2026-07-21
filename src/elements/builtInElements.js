@@ -38,6 +38,13 @@ const pipelineBindableProps = [
   createBindableProp('flowSpeed', '流动速度', 'number'),
 ]
 
+const imageBindableProps = [
+  ...commonPositionBindings,
+  createBindableProp('width', '宽度', 'number'),
+  createBindableProp('height', '高度', 'number'),
+  createBindableProp('imageUrl', '图片地址', 'text'),
+]
+
 const arcTagsBindableProps = [createBindableProp('value', '变量值', 'text')]
 const statusLightBindableProps = [createBindableProp('value', '状态值', 'boolean')]
 const buttonBindableProps = [createBindableProp('value', '状态值', 'boolean')]
@@ -131,6 +138,17 @@ export const builtInShapeElements = [
     url: '/icons/arrow-right.svg',
   },
   {
+    id: 'image-custom',
+    name: '自定义图片',
+    component: 'arc-custom-image',
+    category: '基础图形',
+    width: 120,
+    height: 120,
+    imageUrl: '',
+    bindableProps: imageBindableProps,
+    url: '/icons/image.svg',
+  },
+  {
     id: 'connector-pipeline',
     name: '管道',
     component: 'arc-pipeline',
@@ -161,6 +179,29 @@ export const builtInShapeElements = [
       },
     ],
     url: '/icons/pipeline.svg',
+  },
+  {
+    id: 'text',
+    name: '文本',
+    component: 'arc-text',
+    category: '基础图形',
+    width: 160,
+    height: 40,
+    text: '文本内容',
+    fontSize: 18,
+    lineHeight: 1.2,
+    fill: '#0f172a',
+    backgroundFill: 'transparent',
+    stroke: 'transparent',
+    strokeWidth: 0,
+    cornerRadius: 0,
+    padding: 8,
+    align: 'center',
+    verticalAlign: 'middle',
+    wrap: 'word',
+    fontFamily: 'Arial',
+    fontStyle: 'normal',
+    url: '/icons/text.svg',
   },
 ]
 
@@ -365,29 +406,6 @@ export const builtInControllerElements = [
     fontFamily: 'Arial',
     fontStyle: 'normal',
     url: '/icons/clock.svg',
-  },
-  {
-    id: 'text',
-    name: '文本',
-    component: 'arc-text',
-    category: '基础图形',
-    width: 160,
-    height: 40,
-    text: '文本内容',
-    fontSize: 18,
-    lineHeight: 1.2,
-    fill: '#0f172a',
-    backgroundFill: 'transparent',
-    stroke: 'transparent',
-    strokeWidth: 0,
-    cornerRadius: 0,
-    padding: 8,
-    align: 'left',
-    verticalAlign: 'middle',
-    wrap: 'word',
-    fontFamily: 'Arial',
-    fontStyle: 'normal',
-    url: '/icons/text.svg',
   },
 ]
 

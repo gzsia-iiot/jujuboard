@@ -57,6 +57,7 @@
                 :model-value="getValue(item)"
                 @update:model-value="(val) => updateValue(item, val)"
                 @change="(val) => commitChange(item, val)"
+                @upload="(payload) => handleImageUpload(item, payload)"
                 v-bind="item"
                 size="small"
               />
@@ -94,6 +95,7 @@ import { IconSettings, IconLayers, IconApps } from '@arco-design/web-vue/es/icon
 
 // 导入编辑器组件
 import ColorEditor from './form-item/ColorEditor.vue'
+import ImageUploadEditor from './form-item/ImageUploadEditor.vue'
 // 使用 Arco Design 组件
 import { InputNumber, Input, Slider, Switch, Select } from '@arco-design/web-vue'
 import BindingsPanel from './BindingsPanel.vue'
@@ -321,6 +323,7 @@ const getEditorComponent = (type) => {
     [EDITOR_TYPES.SLIDER]: Slider,
     [EDITOR_TYPES.SWITCH]: Switch,
     [EDITOR_TYPES.SELECT]: Select,
+    [EDITOR_TYPES.IMAGE]: ImageUploadEditor,
   }
   return map[type] || Input
 }
@@ -384,6 +387,25 @@ const commitChange = (item, value) => {
   }
 
   nodesStore.updateNodeWithHistory(firstId.value, buildUpdateObj(item.key, value))
+}
+
+const MAX_UPLOAD_IMAGE_SIZE = 240
+
+const handleImageUpload = (item, payload) => {
+  if (item.disabled || !payload || isEmpty.value || isBatchMode.value) {
+    return
+  }
+
+  const { url, width, height } = payload
+  const imageUpdate = buildUpdateObj(item.key, url)
+
+  if (width > 0 && height > 0) {
+    const scale = Math.min(1, MAX_UPLOAD_IMAGE_SIZE / Math.max(width, height))
+    imageUpdate.width = Math.round(width * scale)
+    imageUpdate.height = Math.round(height * scale)
+  }
+
+  nodesStore.updateNodeWithHistory(firstId.value, imageUpdate)
 }
 
 // 构建更新对象 (支持 properties.visible 这种路径)

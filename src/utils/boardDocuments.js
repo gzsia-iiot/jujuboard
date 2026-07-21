@@ -17,6 +17,8 @@ export const DEFAULT_CANVAS_STATE = {
 
 export const DEFAULT_THEME_SETTINGS = {
   canvasBackground: '#ffffff',
+  canvasBackgroundImage: '',
+  canvasBackgroundImageFit: 'cover',
   defaultFill: '#ffffff',
   defaultStroke: '#1f2937',
   defaultStrokeWidth: 1,
@@ -84,11 +86,20 @@ export const normalizeCanvasState = (canvasState) => {
 export const normalizeThemeSettings = (themeSettings) => {
   const nextThemeSettings = isPlainObject(themeSettings) ? themeSettings : {}
 
+  const validFitValues = ['cover', 'contain', 'repeat', 'none']
+
   return {
     canvasBackground: normalizeString(
       nextThemeSettings.canvasBackground,
       DEFAULT_THEME_SETTINGS.canvasBackground,
     ),
+    canvasBackgroundImage: normalizeString(
+      nextThemeSettings.canvasBackgroundImage,
+      DEFAULT_THEME_SETTINGS.canvasBackgroundImage,
+    ),
+    canvasBackgroundImageFit: validFitValues.includes(nextThemeSettings.canvasBackgroundImageFit)
+      ? nextThemeSettings.canvasBackgroundImageFit
+      : DEFAULT_THEME_SETTINGS.canvasBackgroundImageFit,
     defaultFill: normalizeString(nextThemeSettings.defaultFill, DEFAULT_THEME_SETTINGS.defaultFill),
     defaultStroke: normalizeString(
       nextThemeSettings.defaultStroke,
