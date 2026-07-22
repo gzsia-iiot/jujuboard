@@ -59,9 +59,22 @@ export const createTagRuntime = () => {
   }
 
   const setSnapshots = (nextSnapshots = []) => {
-    const normalizedSnapshots = Array.isArray(nextSnapshots)
-      ? nextSnapshots.map((snapshot) => setSnapshot(snapshot)).filter(Boolean)
-      : []
+    if (!Array.isArray(nextSnapshots)) {
+      return []
+    }
+
+    const normalizedSnapshots = nextSnapshots.map((snapshot) => createTagSnapshot(snapshot)).filter(Boolean)
+
+    if (!normalizedSnapshots.length) {
+      return []
+    }
+
+    // 整批合并完再一次性替换引用，避免逐条展开拷贝整个 snapshots 对象。
+    const mergedSnapshots = { ...snapshots }
+    normalizedSnapshots.forEach((snapshot) => {
+      mergedSnapshots[snapshot.tagId] = snapshot
+    })
+    snapshots = mergedSnapshots
 
     return normalizedSnapshots
   }

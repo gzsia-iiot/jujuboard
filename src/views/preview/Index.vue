@@ -10,7 +10,7 @@
       <div class="preview-state-detail">{{ loadError }}</div>
     </div>
 
-    <div v-else ref="previewViewport" class="preview-scroll-shell" :style="canvasBackgroundStyle">
+    <div v-else ref="previewViewport" class="preview-scroll-shell">
       <div class="preview-stage-frame" :style="stageFrameStyle">
         <div class="preview-stage-shell" :style="stageShellStyle">
           <div class="preview-canvas-background" :style="canvasBackgroundStyle"></div>
@@ -21,7 +21,7 @@
                 v-for="item in nodeList"
                 :is="item.component"
                 :key="item.id"
-                :config="getNodeRenderConfig(item)"
+                :config="getNodeConfig(item)"
                 @click="handleNodeClick(item)"
               ></component>
             </konva-layer>
@@ -33,7 +33,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTagCatalog } from '@/composables/useTagCatalog'
 import { createCommandGateway } from '@/runtime/commandGateway'
@@ -65,7 +65,9 @@ const isLoading = ref(false)
 const loadError = ref('')
 const currentDocument = ref(normalizeBoardDocument())
 const nodeList = ref([])
-const runtimeSnapshots = ref({})
+// 逐 key 响应式：批次内只有引用变化的 tag 会触发依赖它的节点配置重算，
+// 不要整体替换这个对象，否则所有绑定节点都会失效。
+const runtimeSnapshots = shallowReactive({})
 const runtimeTransportState = ref('idle')
 const previewViewport = ref(null)
 const previewViewportSize = ref({ width: 0, height: 0 })
@@ -101,7 +103,21 @@ const previewTagRuntime = createTagRuntime()
 const runtimeTransport = createPreviewRuntimeTransport()
 
 const syncRuntimeState = () => {
-  runtimeSnapshots.value = previewTagRuntime.getAllSnapshots()
+  const allSnapshots = previewTagRuntime.getAllSnapshots()
+
+  // tagRuntime 合并时未变化的条目保持原引用，这里只写入真正变化的 key。
+  Object.entries(allSnapshots).forEach(([tagId, snapshot]) => {
+    if (runtimeSnapshots[tagId] !== snapshot) {
+      runtimeSnapshots[tagId] = snapshot
+    }
+  })
+
+  Object.keys(runtimeSnapshots).forEach((tagId) => {
+    if (!Object.prototype.hasOwnProperty.call(allSnapshots, tagId)) {
+      delete runtimeSnapshots[tagId]
+    }
+  })
+
   runtimeTransportState.value = runtimeTransport.getConnectionState()
 }
 
@@ -212,8 +228,7 @@ const resetPreviewRuntimeState = () => {
   runtimeTransport.unsubscribe(runtimeTransport.getSubscribedTagIds())
   runtimeTransport.disconnect()
   previewTagRuntime.clearAll()
-  runtimeSnapshots.value = {}
-  runtimeTransportState.value = runtimeTransport.getConnectionState()
+  syncRuntimeState()
 }
 
 const connectRuntimeTransport = async (nodes = []) => {
@@ -310,8 +325,60 @@ const canvasBackgroundStyle = computed(() => {
   return style
 })
 
-const getNodeRenderConfig = (node) =>
-  createNodeRenderConfig(node, runtimeContext.value, false, runtimeSnapshots.value)
+const EMPTY_RUNTIME_SNAPSHOTS = {}
+
+const hasActiveBindings = (node) =>
+  normalizeDataBindings(node?.dataBinding).some((rule) => rule.enabled && rule.tagId)
+
+// 静态节点的渲染配置不依赖快照，只在节点或上下文变化时重建，
+// 避免每次快照推送都重算全部节点并触发整棵 Konva 子树更新。
+const staticNodeRenderConfigs = computed(() => {
+  const configs = new Map()
+  const context = runtimeContext.value
+
+  nodeList.value.forEach((node) => {
+    if (hasActiveBindings(node)) return
+    configs.set(node.id, createNodeRenderConfig(node, context, false, EMPTY_RUNTIME_SNAPSHOTS))
+  })
+
+  return configs
+})
+
+// 绑定节点按节点维度缓存 computed：每个 computed 只读取自己绑定的 tag key，
+// 快照批次只会让受影响节点的配置失效重建，其余节点 config 引用不变、组件跳过更新。
+const boundNodeIds = computed(() => {
+  const ids = new Set()
+
+  nodeList.value.forEach((node) => {
+    if (hasActiveBindings(node)) ids.add(node.id)
+  })
+
+  return ids
+})
+
+let boundNodeConfigComputeds = new Map()
+
+const rebuildBoundNodeConfigComputeds = () => {
+  const nextComputeds = new Map()
+
+  nodeList.value.forEach((node) => {
+    if (!boundNodeIds.value.has(node.id)) return
+
+    nextComputeds.set(
+      node.id,
+      computed(() => createNodeRenderConfig(node, runtimeContext.value, false, runtimeSnapshots)),
+    )
+  })
+
+  boundNodeConfigComputeds = nextComputeds
+}
+
+// 画面加载或节点绑定关系变化（动作改写 dataBinding）时重建 computed 集合。
+// computed 是惰性求值的，重建本身不触发任何配置计算。
+watch(boundNodeIds, rebuildBoundNodeConfigComputeds, { immediate: true })
+
+const getNodeConfig = (node) =>
+  boundNodeConfigComputeds.get(node.id)?.value ?? staticNodeRenderConfigs.value.get(node.id)
 
 const handleNodeClick = async (node) => {
   await previewRuntime.dispatchNodeTrigger(node, 'click')
@@ -449,6 +516,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  background: #ffffff;
 }
 
 .preview-stage-frame {
