@@ -42,7 +42,16 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowReactive,
+  watch,
+  watchEffect,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTagCatalog } from '@/composables/useTagCatalog'
 import { createCommandGateway } from '@/runtime/commandGateway'
@@ -77,7 +86,6 @@ const nodeList = ref([])
 // 逐 key 响应式：批次内只有引用变化的 tag 会触发依赖它的节点配置重算，
 // 不要整体替换这个对象，否则所有绑定节点都会失效。
 const runtimeSnapshots = shallowReactive({})
-const runtimeTransportState = ref('idle')
 const previewViewport = ref(null)
 const previewViewportSize = ref({ width: 0, height: 0 })
 
@@ -155,12 +163,12 @@ const syncRuntimeState = () => {
     }
   })
 
-  runtimeTransportState.value = runtimeTransport.getConnectionState()
+  previewRuntimeContext.transportState = runtimeTransport.getConnectionState()
 }
 
 runtimeTransport.onConnectionStateChange((state) => {
   previewTagRuntime.setConnectionState(state)
-  runtimeTransportState.value = state
+  previewRuntimeContext.transportState = state
 })
 
 runtimeTransport.onSnapshots((snapshots) => {
@@ -243,6 +251,26 @@ const previewRuntime = createPreviewRuntime({
   commandGateway: previewCommandGateway,
 })
 
+// previewRuntime 上下文是浅响应式对象：方法身份稳定，易变字段（transportState 等）
+// 原地更新。连接状态抖动时 runtimeContext 不换引用，节点配置不重建，
+// 读取这些字段的组件 computed 仍会被精确通知。
+const previewRuntimeContext = shallowReactive({
+  session: previewRuntime.session,
+  openModal: previewRuntime.openModal,
+  closeModal: previewRuntime.closeModal,
+  reportCommandResult: previewRuntime.reportCommandResult,
+  syncCommandSnapshot,
+  executeCommand: previewCommandGateway.execute,
+  transportState: runtimeTransport.getConnectionState(),
+  tagCatalogLoadError: tagCatalogLoadError.value,
+  tagCount: tags.value.length,
+})
+
+watchEffect(() => {
+  previewRuntimeContext.tagCatalogLoadError = tagCatalogLoadError.value
+  previewRuntimeContext.tagCount = tags.value.length
+})
+
 const canvasState = computed(() =>
   normalizeCanvasState(currentDocument.value.settings?.canvasState),
 )
@@ -306,17 +334,7 @@ const runtimeContext = computed(() =>
       ...normalizeVisitedScreenIds(route.query.visitedScreens),
       currentDocument.value.meta.screenId,
     ],
-    previewRuntime: {
-      session: previewRuntime.session,
-      openModal: previewRuntime.openModal,
-      closeModal: previewRuntime.closeModal,
-      reportCommandResult: previewRuntime.reportCommandResult,
-      syncCommandSnapshot,
-      executeCommand: previewCommandGateway.execute,
-      transportState: runtimeTransportState.value,
-      tagCatalogLoadError: tagCatalogLoadError.value,
-      tagCount: tags.value.length,
-    },
+    previewRuntime: previewRuntimeContext,
   }),
 )
 

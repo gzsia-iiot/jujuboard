@@ -50,3 +50,102 @@ test('createRuntimeGatewayTransport becomes disabled when url is missing', async
   assert.equal(state, 'disabled')
   assert.equal(transport.getConnectionState(), 'disabled')
 })
+
+test('createRuntimeGatewayTransport splits large tag sets into chunked requests', async () => {
+  const requestedChunks = []
+  const receivedSnapshots = []
+  const tagIds = Array.from({ length: 450 }, (_, index) => `tag-${index}`)
+
+  const transport = createRuntimeGatewayTransport({
+    url: 'https://example.com/runtime',
+    fetchImpl: async (url) => {
+      const requestTagIds = new URL(url).searchParams.get('tagIds').split(',')
+      requestedChunks.push(requestTagIds.length)
+
+      return {
+        ok: true,
+        json: async () => ({ snapshots: [{ tagId: requestTagIds[0], value: 1 }] }),
+      }
+    },
+  })
+
+  transport.onSnapshots((snapshots) => {
+    receivedSnapshots.push(...snapshots)
+  })
+
+  await transport.subscribe(tagIds)
+  await transport.connect()
+
+  assert.deepEqual(requestedChunks, [200, 200, 50])
+  assert.equal(receivedSnapshots.length, 3)
+
+  transport.disconnect()
+})
+
+test('createRuntimeGatewayTransport skips overlapping polls', async () => {
+  let fetchCalls = 0
+  let releaseFetch
+  const fetchBarrier = new Promise((resolve) => {
+    releaseFetch = resolve
+  })
+
+  const transport = createRuntimeGatewayTransport({
+    url: 'https://example.com/runtime',
+    fetchImpl: async () => {
+      fetchCalls += 1
+      await fetchBarrier
+      return { ok: true, json: async () => ({ snapshots: [] }) }
+    },
+  })
+
+  await transport.subscribe(['tag-1'])
+
+  const firstPoll = transport.pollOnce()
+  const secondPoll = await transport.pollOnce()
+
+  releaseFetch()
+  await firstPoll
+
+  assert.equal(fetchCalls, 1)
+  assert.deepEqual(secondPoll, [])
+
+  transport.disconnect()
+})
+
+test('createRuntimeGatewayTransport backs off exponentially after failures', async () => {
+  const scheduledDelays = []
+  const scheduledCallbacks = []
+
+  globalThis.window = {
+    setTimeout: (callback, ms) => {
+      scheduledDelays.push(ms)
+      scheduledCallbacks.push(callback)
+      return scheduledCallbacks.length
+    },
+    clearTimeout: () => {},
+  }
+
+  try {
+    const transport = createRuntimeGatewayTransport({
+      url: 'https://example.com/runtime',
+      pollIntervalMs: 1000,
+      fetchImpl: async () => {
+        throw new Error('network down')
+      },
+    })
+    transport.onError(() => {})
+
+    await transport.subscribe(['tag-1'])
+    await transport.connect()
+
+    // connect 内的首轮已失败一次，下一次调度间隔应翻倍。
+    assert.deepEqual(scheduledDelays, [2000])
+
+    await scheduledCallbacks[0]()
+    assert.deepEqual(scheduledDelays, [2000, 4000])
+
+    transport.disconnect()
+  } finally {
+    delete globalThis.window
+  }
+})
