@@ -111,6 +111,34 @@ const createPreviewRuntimeTransport = () => {
 const previewTagRuntime = createTagRuntime()
 const runtimeTransport = createPreviewRuntimeTransport()
 
+let pendingSyncFrame = null
+
+const cancelPendingSync = () => {
+  if (pendingSyncFrame === null) return
+
+  if (typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(pendingSyncFrame)
+  } else {
+    clearTimeout(pendingSyncFrame)
+  }
+
+  pendingSyncFrame = null
+}
+
+// 高频推送按帧合并：同一帧内到达的多批快照只在帧尾触发一次响应式同步。
+// 后台标签页 rAF 不触发，快照在 tagRuntime 里累积，回前台后一次性同步。
+const scheduleRuntimeStateSync = () => {
+  if (pendingSyncFrame !== null) return
+
+  const run = () => {
+    pendingSyncFrame = null
+    syncRuntimeState()
+  }
+
+  pendingSyncFrame =
+    typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(run, 16)
+}
+
 const syncRuntimeState = () => {
   const allSnapshots = previewTagRuntime.getAllSnapshots()
 
@@ -137,7 +165,7 @@ runtimeTransport.onConnectionStateChange((state) => {
 
 runtimeTransport.onSnapshots((snapshots) => {
   previewTagRuntime.setSnapshots(snapshots)
-  syncRuntimeState()
+  scheduleRuntimeStateSync()
 })
 
 runtimeTransport.onError((error) => {
@@ -234,6 +262,7 @@ const collectBoundTagIds = (nodes = []) => {
 }
 
 const resetPreviewRuntimeState = () => {
+  cancelPendingSync()
   runtimeTransport.unsubscribe(runtimeTransport.getSubscribedTagIds())
   runtimeTransport.disconnect()
   previewTagRuntime.clearAll()
