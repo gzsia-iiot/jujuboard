@@ -16,9 +16,18 @@
           <div class="preview-canvas-background" :style="canvasBackgroundStyle"></div>
 
           <konva-stage ref="stage" :config="stageConfig">
+            <konva-layer ref="staticLayer">
+              <component
+                v-for="item in staticNodeList"
+                :is="item.component"
+                :key="item.id"
+                :config="getNodeConfig(item)"
+                @click="handleNodeClick(item)"
+              ></component>
+            </konva-layer>
             <konva-layer>
               <component
-                v-for="item in nodeList"
+                v-for="item in boundNodeList"
                 :is="item.component"
                 :key="item.id"
                 :config="getNodeConfig(item)"
@@ -33,7 +42,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTagCatalog } from '@/composables/useTagCatalog'
 import { createCommandGateway } from '@/runtime/commandGateway'
@@ -379,6 +388,38 @@ watch(boundNodeIds, rebuildBoundNodeConfigComputeds, { immediate: true })
 
 const getNodeConfig = (node) =>
   boundNodeConfigComputeds.get(node.id)?.value ?? staticNodeRenderConfigs.value.get(node.id)
+
+// 静态/动态分层渲染：静态层位图缓存后每帧零成本，快照更新只触发动态层重绘。
+// 代价是静态节点整体位于动态节点之下，文档内跨层叠放顺序不再保留。
+const staticLayer = ref(null)
+
+const staticNodeList = computed(() =>
+  nodeList.value.filter((node) => !boundNodeIds.value.has(node.id)),
+)
+const boundNodeList = computed(() =>
+  nodeList.value.filter((node) => boundNodeIds.value.has(node.id)),
+)
+
+const refreshStaticLayerCache = async () => {
+  await nextTick()
+
+  const layerNode = staticLayer.value?.getNode?.()
+  if (!layerNode) return
+
+  if (!staticNodeList.value.length) {
+    layerNode.clearCache()
+    return
+  }
+
+  // pixelRatio 对齐设备分辨率，避免高分屏下缓存位图发虚。
+  layerNode.cache({ pixelRatio: Math.max(1, window.devicePixelRatio || 1) })
+}
+
+// 静态配置变化（画面加载、动作改写静态节点属性、runtimeContext 变化）后重新光栅化。
+watch(staticNodeRenderConfigs, refreshStaticLayerCache, { flush: 'post' })
+
+// 静态层本身在 v-else 分支里，画面就绪挂载时也需要补一次缓存。
+watch(staticLayer, refreshStaticLayerCache, { flush: 'post' })
 
 const handleNodeClick = async (node) => {
   await previewRuntime.dispatchNodeTrigger(node, 'click')

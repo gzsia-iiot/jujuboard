@@ -18,22 +18,36 @@ const resolveStaleMs = (config) => {
   return Number.isFinite(nextValue) && nextValue > 0 ? nextValue : DEFAULT_STALE_MS
 }
 
+// 全局共享时钟：所有组件共用一个秒级定时器驱动陈旧判定，
+// 避免每个组件各挂一个 interval（节点多时是每秒 N 次无效更新）。
+export const sharedClockNow = ref(Date.now())
+
+let sharedClockTimer = null
+let sharedClockConsumers = 0
+
+export const acquireSharedClock = () => {
+  sharedClockConsumers += 1
+
+  if (sharedClockTimer || typeof window === 'undefined') return
+
+  sharedClockNow.value = Date.now()
+  sharedClockTimer = window.setInterval(() => {
+    sharedClockNow.value = Date.now()
+  }, 1000)
+}
+
+export const releaseSharedClock = () => {
+  sharedClockConsumers = Math.max(0, sharedClockConsumers - 1)
+
+  if (sharedClockConsumers > 0 || !sharedClockTimer) return
+
+  window.clearInterval(sharedClockTimer)
+  sharedClockTimer = null
+}
+
 export const useSnapshotVisualState = ({ configSource, property = 'value' } = {}) => {
-  const now = ref(Date.now())
-  let timer = null
-
-  onMounted(() => {
-    timer = window.setInterval(() => {
-      now.value = Date.now()
-    }, 1000)
-  })
-
-  onUnmounted(() => {
-    if (timer) {
-      window.clearInterval(timer)
-      timer = null
-    }
-  })
+  onMounted(acquireSharedClock)
+  onUnmounted(releaseSharedClock)
 
   const visualState = computed(() => {
     const config = readMaybeRef(configSource)
@@ -42,12 +56,12 @@ export const useSnapshotVisualState = ({ configSource, property = 'value' } = {}
       snapshot: config?.bindingSnapshots?.[property] ?? null,
       transportState: config?.runtimeContext?.previewRuntime?.transportState,
       staleMs: resolveStaleMs(config),
-      now: now.value,
+      now: sharedClockNow.value,
     })
   })
 
   return {
-    now,
+    now: sharedClockNow,
     visualState,
   }
 }
