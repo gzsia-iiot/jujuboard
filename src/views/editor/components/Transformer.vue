@@ -9,12 +9,12 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, useTemplateRef } from 'vue'
+import Konva from 'konva'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 
 // 使用节点管理 store
 const nodeManager = useEditorNodesStore()
 const { updateNodeWithHistory } = nodeManager
-const { nodeList } = nodeManager
 
 const { selectedNodeIds, getStage, getMainLayer } = defineProps({
   selectedNodeIds: {
@@ -129,33 +129,7 @@ const setTransformerNodes = () => {
   if (!transformer) return
 
   transformer.nodes(selectedNodes.value)
-  transformer.forceUpdate()
-  transformer.getLayer()?.batchDraw()
 }
-
-const selectedNodeGeometrySignature = computed(() => {
-  return selectedNodeIds
-    .map((id) => {
-      const node = nodeList.find((item) => item.id === id)
-      if (!node) return `${id}:missing`
-
-      return JSON.stringify({
-        id,
-        x: node.x,
-        y: node.y,
-        width: node.width,
-        height: node.height,
-        radius: node.radius,
-        innerRadius: node.innerRadius,
-        outerRadius: node.outerRadius,
-        rotation: node.rotation,
-        scaleX: node.scaleX,
-        scaleY: node.scaleY,
-        points: node.points,
-      })
-    })
-    .join('|')
-})
 
 watch(
   () => selectedNodeIds,
@@ -167,13 +141,6 @@ watch(
   },
   { deep: true },
 )
-
-watch(selectedNodeGeometrySignature, async () => {
-  await nextTick()
-  if (transformerRef.value) {
-    setTransformerNodes()
-  }
-})
 
 // transformer配置
 const transformerConfig = computed(() => ({
@@ -197,6 +164,7 @@ const transformerConfig = computed(() => ({
         'bottom-center',
       ],
   rotateEnabled: true,
+  rotateMode: 'both',
   flipEnabled: false,
   boundBoxFunc: (oldBox, newBox) => {
     if (isSingleArrowSelected.value) {
@@ -322,11 +290,17 @@ const getTransformedNodeAttrs = (node) => {
 }
 
 // 处理变换结束事件
-const handleTransformEnd = (e) => {
+const handleTransformEnd = () => {
   const tr = getTransformer()
-  tr?.nodes().forEach((node) => {
-    const newNodeAttrs = getTransformedNodeAttrs(node)
-    updateNodeWithHistory(node.id(), newNodeAttrs)
-  })
+  const finishUpdateBatch = Konva.beginUpdateBatch()
+
+  try {
+    tr?.nodes().forEach((node) => {
+      const newNodeAttrs = getTransformedNodeAttrs(node)
+      updateNodeWithHistory(node.id(), newNodeAttrs)
+    })
+  } finally {
+    finishUpdateBatch()
+  }
 }
 </script>

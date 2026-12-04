@@ -115,7 +115,7 @@ pnpm gen-elements
 
 - 没有独立的历史面板 UI。
 - 没有正式测试体系，当前主要依赖手工回归和构建验证。
-- 变量运行时当前收敛为单一 `useRealtimeData.js` store，只负责保存 `variableKey -> latestValue`。
+- 编辑态不维护运行时数据 store，绑定解析始终使用空运行时数据；实时值只存在于预览态的 `tagRuntime`。
 - 节点侧只保留 `dataBinding.variableKey` 和可选 `fallbackValue`，不再从节点结构进入 transport 配置。
 - 编辑态与预览态的元素渲染会共享同一套 `runtimeContext` 组装逻辑，但值来源接入仍是后续阶段工作。
 - 快捷键配置虽然在设置 store 中有定义，但实际解析仍有部分硬编码路径。
@@ -163,7 +163,7 @@ pnpm gen-elements
 - 节点内容和节点级历史代理归 `useEditorNodesStore()`。
 - 命令栈、撤销重做、保存点归 `useEditorHistoryStore()`。
 - 选区语义归 `useEditorSelectionStore()`。
-- 运行时数据能力统一归 `useRealtimeDataStore()`，职责只限于保存和读取最新值。
+- 运行时数据只在预览态维护，归 `src/runtime/tagRuntime.js` 和预览页内部状态，不进入编辑器 store。
 - editor / preview 的运行时上下文拼装统一归 `src/utils/runtimeContext.js`。
 - 真实 transport 接入仍未进入主模型；新增数据接入时，不要把 broker、topic 一类字段重新写回节点结构。
 

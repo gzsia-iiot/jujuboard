@@ -190,7 +190,6 @@ import PropertyPanel from './properties/PropertyPanel.vue'
 import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
 import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
 import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
-import { useRealtimeDataStore } from '@/store/modules/useRealtimeData'
 import { useEditorShortcuts } from './composables/useEditorShortcuts'
 import { useCanvas } from './composables/useCanvas.js'
 import {
@@ -220,7 +219,6 @@ import { cloneNodeSnapshot } from './utils/cloneNodeSnapshot'
 
 const nodeStore = useEditorNodesStore()
 const router = useRouter()
-const realtimeDataStore = useRealtimeDataStore()
 const {
   addNodeWithHistory,
   updateNodeWithHistory,
@@ -1659,12 +1657,7 @@ const isNodeDraggable = computed(() => {
 })
 
 const getNodeRenderConfig = (node) => {
-  return createNodeRenderConfig(
-    node,
-    currentRuntimeContext.value,
-    isNodeDraggable.value && !node.locked,
-    realtimeDataStore.values,
-  )
+  return createNodeRenderConfig(node, currentRuntimeContext.value, isNodeDraggable.value && !node.locked)
 }
 
 const getNodeCanvasSize = (node) => {
