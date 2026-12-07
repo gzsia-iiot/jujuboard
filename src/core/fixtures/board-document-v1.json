@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "meta": {
+    "screenId": "production-line",
+    "title": "生产线监控"
+  },
+  "nodes": [
+    {
+      "id": "pipeline-main",
+      "name": "主管线",
+      "component": "arc-pipeline",
+      "x": 120,
+      "y": 160,
+      "width": 360,
+      "height": 1,
+      "points": [0, 0, 360, 0],
+      "rotation": 0,
+      "opacity": 1,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "properties": {
+        "visible": true
+      },
+      "stroke": "#64748b",
+      "strokeWidth": 6,
+      "flowEnabled": true,
+      "flowSpeed": 60,
+      "dataBinding": [
+        {
+          "id": "binding-flow-enabled",
+          "property": "flowEnabled",
+          "tagId": "demo.pipeline.flowing",
+          "fallbackValue": true,
+          "enabled": true,
+          "valueType": "boolean"
+        }
+      ],
+      "events": [],
+      "actions": [],
+      "animates": []
+    },
+    {
+      "id": "iframe-detail",
+      "name": "详情画面",
+      "component": "arc-iframe",
+      "x": 640,
+      "y": 120,
+      "width": 480,
+      "height": 300,
+      "rotation": 0,
+      "opacity": 1,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "properties": {
+        "visible": true
+      },
+      "sourceKind": "screen",
+      "screenId": "production-detail",
+      "events": [],
+      "actions": [],
+      "animates": []
+    }
+  ],
+  "settings": {
+    "canvasState": {
+      "width": 1920,
+      "height": 1080,
+      "showGrid": true,
+      "showRulers": false,
+      "snapToGrid": false,
+      "showCanvasInfo": false
+    },
+    "themeSettings": {
+      "canvasBackground": "#ffffff",
+      "canvasBackgroundImage": "",
+      "canvasBackgroundImageFit": "cover",
+      "defaultFill": "#ffffff",
+      "defaultStroke": "#1f2937",
+      "defaultStrokeWidth": 1
+    }
+  }
+}
