@@ -49,6 +49,31 @@ interface NodeUpdate {
   props: Partial<BoardNode>
 }
 
+const isSameValue = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => isSameValue(value, right[index]))
+    )
+  }
+  if (left && right && typeof left === 'object' && typeof right === 'object') {
+    const leftRecord = left as Record<string, unknown>
+    const rightRecord = right as Record<string, unknown>
+    const keys = new Set([...Object.keys(leftRecord), ...Object.keys(rightRecord)])
+    return [...keys].every((key) => isSameValue(leftRecord[key], rightRecord[key]))
+  }
+  return false
+}
+
+const isSameProps = (previous: Partial<BoardNode>, next: Partial<BoardNode>) => {
+  return (Object.keys(next) as Array<keyof BoardNode>).every((key) =>
+    isSameValue(previous[key], next[key]),
+  )
+}
+
 interface MultiDragState {
   leadId: string
   leadStart: { x: number; y: number }
@@ -87,6 +112,7 @@ export class EditorEngine extends BaseCanvas {
   private selectionMode: 'expanded' | 'direct' = 'expanded'
   private history: Command[] = []
   private historyIndex = -1
+  private previewSnapshots = new Map<string, Partial<BoardNode>>()
   private readonly MAX_HISTORY = 100
   private clipboard: BoardNode[] = []
   private pasteCount = 0
@@ -149,6 +175,7 @@ export class EditorEngine extends BaseCanvas {
     this.clearSelection()
     this.history = []
     this.historyIndex = -1
+    this.previewSnapshots.clear()
     this.multiDrag = null
     this.marquee = null
     this.panState = null
@@ -229,18 +256,62 @@ export class EditorEngine extends BaseCanvas {
     this.updateNodesWithHistory([{ id, props: nextProps }])
   }
 
-  public updateNodesWithHistory(updates: NodeUpdate[]) {
+  public previewNodeProps(id: string, nextProps: Partial<BoardNode>) {
+    const schema = this.schemaMap.get(id)
+    if (!schema) return false
+    const previous = this.previewSnapshots.get(id) ?? {}
+    for (const key of Object.keys(nextProps) as Array<keyof BoardNode>) {
+      if (!(key in previous)) {
+        ;(previous as any)[key] = structuredClone(schema[key])
+      }
+    }
+    this.previewSnapshots.set(id, previous)
+    this.internalApplyProps(id, nextProps)
+    return true
+  }
+
+  public commitNodeProps(id: string, nextProps: Partial<BoardNode>) {
+    return this.commitNodesWithHistory([{ id, props: nextProps }])
+  }
+
+  public commitNodesWithHistory(updates: NodeUpdate[]) {
+    const previous = updates.map(({ id, props }) => {
+      const schema = this.schemaMap.get(id)
+      if (!schema) return { id, props: {} }
+      const preview = this.previewSnapshots.get(id)
+      return {
+        id,
+        props: preview
+          ? Object.fromEntries(
+              (Object.keys(props) as Array<keyof BoardNode>).map((key) => [key, preview[key]]),
+            )
+          : this.captureProps(schema, props),
+      }
+    })
+    return this.updateNodesWithHistory(updates, previous)
+  }
+
+  public updateNodesWithHistory(updates: NodeUpdate[], previousUpdates?: NodeUpdate[]) {
     const validUpdates = updates.filter(({ id }) => this.schemaMap.has(id))
     if (!validUpdates.length) return false
 
-    const previous = validUpdates.map(({ id, props }) => ({
+    const previous = validUpdates.map(({ id, props }, index) => ({
       id,
-      props: this.captureProps(this.schemaMap.get(id)!, props),
+      props:
+        previousUpdates?.[index]?.props ??
+        this.captureProps(this.schemaMap.get(id)!, props),
     }))
+    const effective = validUpdates
+      .map((update, index) => ({ next: update, previous: previous[index] }))
+      .filter(({ next, previous }) => !isSameProps(previous.props, next.props))
+    if (!effective.length) return false
+
     this.executeCommand({
-      execute: () => validUpdates.forEach(({ id, props }) => this.internalApplyProps(id, props)),
-      undo: () => previous.forEach(({ id, props }) => this.internalApplyProps(id, props)),
+      execute: () => effective.forEach(({ next }) => this.internalApplyProps(next.id, next.props)),
+      undo: () =>
+        effective.forEach(({ previous }) => this.internalApplyProps(previous.id, previous.props)),
     })
+    effective.forEach(({ next }) => this.previewSnapshots.delete(next.id))
     return true
   }
 
@@ -682,6 +753,13 @@ export class EditorEngine extends BaseCanvas {
   private insertNodesWithHistory(schemas: BoardNode[]) {
     if (!schemas.length) return false
     const cloned = schemas.map((schema) => structuredClone(schema))
+    const ids = new Set<string>()
+    for (const schema of cloned) {
+      if (this.schemaMap.has(schema.id) || ids.has(schema.id)) {
+        throw new Error(`Duplicate node id: ${schema.id}`)
+      }
+      ids.add(schema.id)
+    }
     this.executeCommand({
       execute: () => cloned.forEach((schema) => this.internalInsertNode(schema)),
       undo: () => [...cloned].reverse().forEach((schema) => this.internalRemoveNode(schema.id)),
@@ -865,7 +943,7 @@ export class EditorEngine extends BaseCanvas {
       const node = this.konvaNodeMap.get(id)!
       return { id, props: { x: node.x(), y: node.y() } }
     })
-    this.updateNodesWithHistory(updates)
+    this.updateNodesWithHistory(updates, drag.before)
   }
 
   private commitNodeInteraction(
@@ -874,7 +952,10 @@ export class EditorEngine extends BaseCanvas {
     before: Partial<BoardNode>,
   ) {
     const next = normalizeKonvaNodeTransform(node, schema)
-    this.updateNodesWithHistory([{ id: schema.id, props: next }])
+    this.updateNodesWithHistory(
+      [{ id: schema.id, props: next }],
+      [{ id: schema.id, props: before }],
+    )
   }
 
   private syncDomInteraction(node: CanvasNode, id: string) {
@@ -1045,6 +1126,7 @@ export class EditorEngine extends BaseCanvas {
     this.multiDrag = null
     this.marquee = null
     this.panState = null
+    this.previewSnapshots.clear()
     super.destroy()
   }
 }

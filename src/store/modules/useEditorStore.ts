@@ -153,10 +153,11 @@ export const useEditorStore = defineStore('editor', () => {
 
   const findNode = (id: string) => nodeList.value.find((node) => node.id === id)
   const updateNode = (id: string, props: Partial<BoardNode>) =>
-    engineManager.getEditor()?.updateNodeProps(id, props)
-  const updateNodeWithHistory = updateNode
+    engineManager.getEditor()?.previewNodeProps(id, props)
+  const updateNodeWithHistory = (id: string, props: Partial<BoardNode>) =>
+    engineManager.getEditor()?.commitNodeProps(id, props)
   const updateNodesWithHistory = (updates: Array<{ id: string; newProps: Partial<BoardNode> }>) =>
-    engineManager.getEditor()?.updateNodesWithHistory(
+    engineManager.getEditor()?.commitNodesWithHistory(
       updates.map(({ id, newProps }) => ({ id, props: newProps })),
     )
   const selectFromLayer = (id: string) => engineManager.getEditor()?.selectNodes([id])

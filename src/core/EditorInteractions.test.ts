@@ -343,3 +343,122 @@ test('marquee uses canvas coordinates after viewport pan and zoom', (t) => {
   assert.deepEqual(editor.finishMarquee(), ['a', 'b'])
   assert.deepEqual(editor.getSelectedNodeIds(), ['a', 'b'])
 })
+
+
+test('DOM drag uses the pre-gesture snapshot for undo and redo', (t) => {
+  const editor = createEditor(t)
+  editor.addNode({
+    id: 'iframe-history',
+    name: 'DOM 节点',
+    component: 'arc-iframe',
+    x: 100,
+    y: 100,
+    width: 200,
+    height: 120,
+    properties: { visible: true },
+  })
+  editor.selectNodes(['iframe-history'])
+  const node = editor.getNode('iframe-history')!
+
+  node.fire('dragstart')
+  node.position({ x: 240, y: 180 })
+  node.fire('dragmove')
+  node.fire('dragend')
+  assert.equal(editor.exportDocument().nodes.at(-1)?.x, 240)
+
+  editor.undo()
+  assert.equal(editor.exportDocument().nodes.at(-1)?.x, 100)
+  assert.equal(editor.exportDocument().nodes.at(-1)?.y, 100)
+  editor.redo()
+  assert.equal(editor.exportDocument().nodes.at(-1)?.x, 240)
+})
+
+test('multi-node DOM drag restores every node with one undo', (t) => {
+  const editor = createEditor(t)
+  for (const [id, x] of [['iframe-a', 300], ['iframe-b', 600]] as const) {
+    editor.addNode({
+      id,
+      name: id,
+      component: 'arc-iframe',
+      x,
+      y: 300,
+      width: 100,
+      height: 80,
+      properties: { visible: true },
+    })
+  }
+  editor.selectNodes(['iframe-a', 'iframe-b'])
+  const lead = editor.getNode('iframe-a')!
+  lead.fire('dragstart')
+  lead.position({ x: 350, y: 350 })
+  lead.fire('dragmove')
+  lead.fire('dragend')
+
+  editor.undo()
+  const nodes = editor.exportDocument().nodes.slice(-2)
+  assert.deepEqual(nodes.map((node) => ({ x: node.x, y: node.y })), [
+    { x: 300, y: 300 },
+    { x: 600, y: 300 },
+  ])
+})
+
+test('continuous preview commits one command from the original value', (t) => {
+  const editor = createEditor(t)
+  editor.previewNodeProps('a', { x: 40 })
+  editor.previewNodeProps('a', { x: 80 })
+  assert.equal(editor.exportDocument().nodes[0].x, 80)
+
+  editor.commitNodeProps('a', { x: 80 })
+  editor.undo()
+  assert.equal(editor.exportDocument().nodes[0].x, 0)
+  editor.redo()
+  assert.equal(editor.exportDocument().nodes[0].x, 80)
+})
+
+test('batch preview commits and undoes all nodes atomically', (t) => {
+  const editor = createEditor(t)
+  editor.previewNodeProps('a', { x: 50 })
+  editor.previewNodeProps('b', { x: 250 })
+  editor.commitNodesWithHistory([
+    { id: 'a', props: { x: 50 } },
+    { id: 'b', props: { x: 250 } },
+  ])
+
+  editor.undo()
+  assert.deepEqual(editor.exportDocument().nodes.slice(0, 2).map((node) => node.x), [0, 200])
+})
+
+test('no-op updates are skipped and a new command truncates redo', (t) => {
+  const environment = installKonvaTestEnvironment()
+  t.after(environment.restore)
+  const historyStates: Array<[boolean, boolean]> = []
+  const editor = new TestEditor(environment.createContainer(), {
+    onHistoryChange: (undo, redo) => historyStates.push([undo, redo]),
+  }, { bindKeyboard: false })
+  t.after(() => editor.destroy())
+  editor.loadDocument(createDocument())
+
+  editor.updateNodeProps('a', { x: 0 })
+  assert.deepEqual(historyStates.at(-1), [false, false])
+  editor.updateNodeProps('a', { x: 10 })
+  editor.undo()
+  assert.equal(editor.exportDocument().nodes[0].x, 0)
+  editor.updateNodeProps('a', { x: 20 })
+  editor.redo()
+  assert.equal(editor.exportDocument().nodes[0].x, 20)
+  assert.deepEqual(historyStates.at(-1), [true, false])
+})
+
+test('duplicate ids are rejected before documents or indexes are modified', (t) => {
+  const editor = createEditor(t)
+  const before = editor.exportDocument()
+  const duplicate = { ...before.nodes[0], name: '重复 ID' }
+
+  assert.throws(() => editor.addNode(duplicate), /Duplicate node id/)
+  assert.deepEqual(editor.exportDocument(), before)
+
+  const invalid = createDocument()
+  invalid.nodes.push(structuredClone(invalid.nodes[0]))
+  assert.throws(() => editor.loadDocument(invalid), /Duplicate node id/)
+  assert.deepEqual(editor.exportDocument(), before)
+})

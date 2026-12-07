@@ -93,6 +93,11 @@ export abstract class BaseCanvas {
 
   public loadDocument(rawDocument: BoardDocument) {
     const document = normalizeBoardDocument(rawDocument)
+    const ids = new Set<string>()
+    for (const node of document.nodes) {
+      if (ids.has(node.id)) throw new Error(`Duplicate node id: ${node.id}`)
+      ids.add(node.id)
+    }
     this.clearScene()
     this.documentShell = structuredClone({ ...document, nodes: [] })
 
