@@ -403,16 +403,18 @@ export class EditorEngine extends BaseCanvas {
   }
 
   public startMarquee(point: Konva.Vector2d) {
-    this.marquee = { start: { ...point }, current: { ...point }, moved: false }
+    const canvasPoint = this.stageToCanvas(point)
+    this.marquee = { start: canvasPoint, current: { ...canvasPoint }, moved: false }
     this.updateMarqueeRect()
   }
 
   public updateMarquee(point: Konva.Vector2d) {
     if (!this.marquee) return
-    this.marquee.current = { ...point }
+    const canvasPoint = this.stageToCanvas(point)
+    this.marquee.current = canvasPoint
     this.marquee.moved ||= Math.hypot(
-      point.x - this.marquee.start.x,
-      point.y - this.marquee.start.y,
+      canvasPoint.x - this.marquee.start.x,
+      canvasPoint.y - this.marquee.start.y,
     ) >= 4
     this.suppressStageClick ||= this.marquee.moved
     this.updateMarqueeRect()
@@ -427,7 +429,7 @@ export class EditorEngine extends BaseCanvas {
           const schema = this.schemaMap.get(id)
           const node = this.konvaNodeMap.get(id)
           if (!schema || !node || schema.locked || !schema.properties.visible) return false
-          return this.containsRect(rect, node.getClientRect())
+          return this.containsRect(rect, node.getClientRect({ relativeTo: this.mainLayer }))
         })
       : []
 
@@ -548,6 +550,11 @@ export class EditorEngine extends BaseCanvas {
     })
   }
 
+  private startPanning(pointer: Konva.Vector2d) {
+    this.panState = { pointer: { ...pointer }, viewport: this.getViewport() }
+    this.callbacks.onPanningChange?.(true)
+  }
+
   private bindEditorStageEvents() {
     this.stage.on('click tap', (event) => {
       if (this.suppressStageClick) {
@@ -562,10 +569,18 @@ export class EditorEngine extends BaseCanvas {
       const mouseEvent = event.evt as MouseEvent
       const button = typeof mouseEvent.button === 'number' ? mouseEvent.button : 0
 
+      if (event.evt.type.startsWith('touch')) {
+        const touches = (event.evt as TouchEvent).touches
+        if (event.target === this.stage && touches.length === 1) {
+          this.startPanning(pointer)
+        }
+        return
+      }
+
       if (button === 1 || this.spacePressed || (button === 0 && mouseEvent.ctrlKey)) {
         event.cancelBubble = true
-        this.panState = { pointer, viewport: this.getViewport() }
-        this.callbacks.onPanningChange?.(true)
+        event.evt.preventDefault()
+        this.startPanning(pointer)
         return
       }
       if (event.target === this.stage && button === 0) {
@@ -617,9 +632,20 @@ export class EditorEngine extends BaseCanvas {
       event.evt.preventDefault()
       const pointer = this.stage.getPointerPosition()
       if (!pointer) return
-      const oldScale = this.stage.scaleX()
-      const scaleBy = 1.08
-      this.zoomAtPoint(event.evt.deltaY > 0 ? oldScale / scaleBy : oldScale * scaleBy, pointer)
+
+      if (event.evt.ctrlKey || event.evt.metaKey) {
+        const oldScale = this.stage.scaleX()
+        const scaleBy = 1.08
+        this.zoomAtPoint(event.evt.deltaY > 0 ? oldScale / scaleBy : oldScale * scaleBy, pointer)
+        return
+      }
+
+      const modeFactor = event.evt.deltaMode === 1 ? 16 : event.evt.deltaMode === 2 ? this.stage.height() : 1
+      const deltaX = event.evt.deltaX * modeFactor
+      const deltaY = event.evt.deltaY * modeFactor
+      const shiftHorizontal = event.evt.shiftKey && Math.abs(deltaX) < 1
+      const horizontalDelta = shiftHorizontal ? deltaY : deltaX
+      this.panBy(-horizontalDelta, shiftHorizontal ? 0 : -deltaY)
     })
   }
 

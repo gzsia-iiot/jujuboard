@@ -10,6 +10,18 @@ class TestEditor extends EditorEngine {
   getNode(id: string) {
     return this.konvaNodeMap.get(id)
   }
+
+  getStage() {
+    return this.stage
+  }
+
+  setPointer(point: { x: number; y: number }) {
+    this.stage._pointerPositions = [point]
+  }
+
+  getMarqueeNode() {
+    return this.stage.findOne('.editor-marquee')
+  }
 }
 
 const createDocument = () =>
@@ -266,4 +278,68 @@ test('addNode applies global default fill and stroke to newly created shapes', (
   assert.equal(node.fill, '#ff0000')
   assert.equal(node.stroke, '#00ff00')
   assert.equal(node.strokeWidth, 3)
+})
+
+
+test('wheel pans both axes and ctrl or cmd zooms around the pointer', (t) => {
+  const editor = createEditor(t)
+  const stage = editor.getStage()
+  editor.setPointer({ x: 100, y: 100 })
+
+  stage.fire('wheel', {
+    evt: { deltaX: 50, deltaY: 20, deltaMode: 0, preventDefault: () => {} },
+  })
+  assert.deepEqual(editor.getViewport(), { x: -50, y: -20, scale: 1 })
+
+  editor.setPointer({ x: 100, y: 100 })
+  stage.fire('wheel', {
+    evt: { deltaX: 0, deltaY: -100, deltaMode: 0, ctrlKey: true, preventDefault: () => {} },
+  })
+  assert.equal(editor.getViewport().scale, 1.08)
+})
+
+test('shift wheel maps vertical scrolling to horizontal panning', (t) => {
+  const editor = createEditor(t)
+  editor.setPointer({ x: 0, y: 0 })
+
+  editor.getStage().fire('wheel', {
+    evt: { deltaX: 0, deltaY: 40, deltaMode: 0, shiftKey: true, preventDefault: () => {} },
+  })
+
+  assert.deepEqual(editor.getViewport(), { x: -40, y: 0, scale: 1 })
+})
+
+test('middle mouse and touch drag pan the whole canvas', (t) => {
+  const editor = createEditor(t)
+  const stage = editor.getStage()
+  editor.setPointer({ x: 100, y: 100 })
+  stage.fire('mousedown', {
+    evt: { type: 'mousedown', button: 1, preventDefault: () => {} },
+  })
+  editor.setPointer({ x: 160, y: 130 })
+  stage.fire('mousemove', { evt: { type: 'mousemove' } })
+  stage.fire('mouseup', { evt: { type: 'mouseup' } })
+  assert.deepEqual(editor.getViewport(), { x: 60, y: 30, scale: 1 })
+
+  editor.setPointer({ x: 100, y: 100 })
+  stage.fire('touchstart', { evt: { type: 'touchstart', touches: [{}] } })
+  editor.setPointer({ x: 80, y: 100 })
+  stage.fire('touchmove', { evt: { type: 'touchmove' } })
+  stage.fire('touchend', { evt: { type: 'touchend' } })
+  assert.deepEqual(editor.getViewport(), { x: 40, y: 30, scale: 1 })
+})
+
+
+test('marquee uses canvas coordinates after viewport pan and zoom', (t) => {
+  const editor = createEditor(t)
+  editor.setViewport(100, 50, 2)
+
+  editor.startMarquee({ x: 80, y: 30 })
+  editor.updateMarquee({ x: 800, y: 490 })
+
+  const marquee = editor.getMarqueeNode()!
+  assert.deepEqual(marquee.position(), { x: -10, y: -10 })
+  assert.deepEqual(marquee.size(), { width: 360, height: 230 })
+  assert.deepEqual(editor.finishMarquee(), ['a', 'b'])
+  assert.deepEqual(editor.getSelectedNodeIds(), ['a', 'b'])
 })
