@@ -227,15 +227,16 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: 0;
   width: 24px;
   height: 24px;
-  background: var(--editor-feedback-ruler-surface, rgba(71, 85, 105, 0.96));
-  border-right: 1px solid var(--editor-feedback-ruler-border, rgba(203, 213, 225, 0.24));
-  border-bottom: 1px solid var(--editor-feedback-ruler-border, rgba(203, 213, 225, 0.24));
+  background: var(--editor-feedback-ruler-surface, #f8fafc);
+  border-right: 1px solid var(--editor-feedback-ruler-border, rgba(148, 163, 184, 0.45));
+  border-bottom: 1px solid var(--editor-feedback-ruler-border, rgba(148, 163, 184, 0.45));
 }
 
 .ruler-track {
   position: absolute;
-  background: var(--editor-feedback-ruler-surface, rgba(71, 85, 105, 0.96));
-  color: #f1f5f9;
+  background: var(--editor-feedback-ruler-surface, #f8fafc);
+  color: #475569;
+  color: contrast-color(var(--editor-feedback-ruler-surface, #f8fafc));
   overflow: hidden;
 }
 
@@ -244,7 +245,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: v-bind('`${rulerSize}px`');
   right: 0;
   height: v-bind('`${rulerSize}px`');
-  border-bottom: 1px solid var(--editor-feedback-ruler-border, rgba(203, 213, 225, 0.24));
+  border-bottom: 1px solid var(--editor-feedback-ruler-border, rgba(148, 163, 184, 0.45));
 }
 
 .ruler-track-vertical {
@@ -252,7 +253,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   left: 0;
   bottom: 0;
   width: v-bind('`${rulerSize}px`');
-  border-right: 1px solid var(--editor-feedback-ruler-border, rgba(203, 213, 225, 0.24));
+  border-right: 1px solid var(--editor-feedback-ruler-border, rgba(148, 163, 184, 0.45));
 }
 
 .ruler-tick-wrapper {
@@ -390,7 +391,7 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
 
 .ruler-tick {
   position: absolute;
-  background: var(--editor-feedback-ruler-tick, rgba(241, 245, 249, 0.76));
+  background: var(--editor-feedback-ruler-tick, rgba(100, 116, 139, 0.55));
   opacity: 0.74;
 }
 
@@ -432,7 +433,8 @@ const verticalRulerTicks = computed(() => buildRulerTicks('y'))
   position: absolute;
   font-size: 10px;
   line-height: 1;
-  color: var(--editor-feedback-ruler-label, #f8fafc);
+  color: var(--editor-feedback-ruler-label, #475569);
+  color: contrast-color(var(--editor-feedback-ruler-surface, #f8fafc));
   white-space: nowrap;
   font-weight: 500;
 }
