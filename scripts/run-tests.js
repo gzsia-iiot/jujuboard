@@ -17,7 +17,7 @@ const collectTestFiles = (dir) => {
 
     if (stat.isDirectory()) {
       files.push(...collectTestFiles(fullPath))
-    } else if (stat.isFile() && entry.endsWith('.test.js')) {
+    } else if (stat.isFile() && (entry.endsWith('.test.js') || entry.endsWith('.test.ts'))) {
       files.push(fullPath)
     }
   }

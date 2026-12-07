@@ -147,6 +147,8 @@
             </konva-stage>
           </div>
 
+          <FpsCounter class="absolute bottom-4 right-4 z-30" />
+
           <div
             v-if="showCanvasInfo"
             class="absolute bottom-4 left-4 bg-black bg-opacity-70 text-white text-xs px-2 py-1 rounded pointer-events-none canvas-info-overlay"
@@ -206,6 +208,7 @@ import Transformer from './components/Transformer.vue'
 import ToolBar from './components/header-panel/ToolBar.vue'
 import RulerOverlay from './components/RulerOverlay.vue'
 import ContextMenu from './components/ContextMenu.vue'
+import FpsCounter from '@/components/FpsCounter.vue'
 import { getUUID } from '@/utils'
 import { createBoardDocument, saveBoardDocumentToRegistry } from '@/utils/boardDocuments'
 import { createNodeRenderConfig, createRuntimeContext } from '@/utils/runtimeContext'
@@ -1657,7 +1660,11 @@ const isNodeDraggable = computed(() => {
 })
 
 const getNodeRenderConfig = (node) => {
-  return createNodeRenderConfig(node, currentRuntimeContext.value, isNodeDraggable.value && !node.locked)
+  return createNodeRenderConfig(
+    node,
+    currentRuntimeContext.value,
+    isNodeDraggable.value && !node.locked,
+  )
 }
 
 const getNodeCanvasSize = (node) => {

@@ -1,9 +1,6 @@
 // import "echarts";
 // import ECharts from "vue-echarts";
 
-import ArcoVue from '@arco-design/web-vue'
-import ArcoVueIcon from '@arco-design/web-vue/es/icon'
-
 import VueKonva from 'vue-konva'
 import ArcImage from '@/elements/ArcImage.vue'
 import ArcSvg from '@/elements/ArcSvg.vue'
@@ -22,10 +19,6 @@ import ArcPipeline from '@/elements/ArcPipeline.vue'
 import ArcCustomImage from '@/elements/ArcCustomImage.vue'
 
 export const setupGlobalComponents = (app) => {
-  app.use(ArcoVue, {
-    componentPrefix: 'ar',
-  })
-  app.use(ArcoVueIcon)
   app.use(VueKonva, {
     prefix: 'Konva',
   })

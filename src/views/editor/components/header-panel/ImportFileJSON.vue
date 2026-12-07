@@ -15,6 +15,7 @@
 </template>
 <script setup>
 import { Message } from '@arco-design/web-vue'
+import '@arco-design/web-vue/es/message/style/css.js'
 
 const visible = defineModel('visible', { default: false })
 

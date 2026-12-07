@@ -16,10 +16,16 @@ pnpm install
 pnpm dev
 ```
 
-生产构建：
+生产构建（会先执行 TypeScript 类型检查）：
 
 ```sh
 pnpm build
+```
+
+单独执行类型检查：
+
+```sh
+pnpm typecheck
 ```
 
 运行时联调配置：
@@ -132,6 +138,12 @@ pnpm gen-elements
 ## 开发规范草案
 
 下面这组约束是当前仓库继续开发时的默认规则。没有明确理由时，新代码应遵守这些入口和边界。
+
+### TypeScript 开发约定
+
+- 新功能默认使用 TypeScript：普通模块使用 `.ts`，Vue 单文件组件使用 `<script setup lang="ts">`，对应测试使用 `.test.ts`。
+- 现有 JavaScript 文件可以继续维护和运行，不要求一次性迁移；`tsconfig.json` 已通过 `allowJs` 支持 TS / JS 共存，并通过 `checkJs: false` 避免强制检查旧代码。
+- TypeScript 代码遵循 `strict` 模式；提交前运行 `pnpm typecheck`，生产构建也会自动执行类型检查。
 
 ### 1. 画布交互入口
 
