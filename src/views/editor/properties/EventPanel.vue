@@ -45,7 +45,7 @@
 <script setup>
 import { computed } from 'vue'
 import { cloneDeep } from 'lodash-es'
-import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
+import { useEditorStore } from '@/store/modules/useEditorStore'
 import { createDefaultNodeEvent } from '@/utils/runtimeEvents'
 
 const triggerOptions = [
@@ -62,7 +62,7 @@ const props = defineProps({
   },
 })
 
-const nodesStore = useEditorNodesStore()
+const nodesStore = useEditorStore()
 
 const normalizedEvents = computed(() => {
   if (!Array.isArray(props.node?.events)) {

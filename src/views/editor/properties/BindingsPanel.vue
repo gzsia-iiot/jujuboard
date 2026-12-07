@@ -83,7 +83,7 @@
 import { computed } from 'vue'
 import { cloneDeep } from 'lodash-es'
 import { useTagCatalog } from '@/composables/useTagCatalog'
-import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
+import { useEditorStore } from '@/store/modules/useEditorStore'
 import { getBindablePropsForComponent } from '@/elements/builtInElements'
 import { normalizeDataBindings } from '@/utils/propertyBindings'
 
@@ -94,7 +94,7 @@ const props = defineProps({
   },
 })
 
-const nodesStore = useEditorNodesStore()
+const nodesStore = useEditorStore()
 const {
   tagOptions,
   isLoading: isTagCatalogLoading,

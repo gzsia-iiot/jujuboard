@@ -175,8 +175,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
-import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
+import { useEditorStore } from '@/store/modules/useEditorStore'
 import { IconDown, IconUndo, IconRedo } from '@arco-design/web-vue/es/icon'
 import alignBottomIcon from '@/assets/icons/align-bottom.svg'
 import alignHorizontallyIcon from '@/assets/icons/align-horizontally.svg'
@@ -212,19 +211,19 @@ const props = defineProps({
   },
 })
 
-const settingsStore = useEditorSettingsStore()
-const { MIN_SCALE, MAX_SCALE, SCALE_STEP } = settingsStore
-const scaleValue = computed(() => settingsStore.scale)
-
-const nodeStore = useEditorNodesStore()
-const { canUndo, canRedo } = storeToRefs(nodeStore)
+const editorStore = useEditorStore()
+const MIN_SCALE = 0.2
+const MAX_SCALE = 4
+const SCALE_STEP = 0.1
+const scaleValue = computed(() => editorStore.editViewport.scale)
+const { canUndo, canRedo } = storeToRefs(editorStore)
 
 const handleUndo = () => {
-  nodeStore.undo()
+  editorStore.editorActions.undo?.()
 }
 
 const handleRedo = () => {
-  nodeStore.redo()
+  editorStore.editorActions.redo?.()
 }
 
 const formatter = computed(() => {
@@ -242,7 +241,7 @@ const zoomIn = () => {
   }
 
   const newScale = Math.min(MAX_SCALE, scaleValue.value + SCALE_STEP)
-  settingsStore.setScale(newScale)
+  editorStore.canvasControls.setScale(newScale)
 }
 
 const zoomOut = () => {
@@ -252,7 +251,7 @@ const zoomOut = () => {
   }
 
   const newScale = Math.max(MIN_SCALE, scaleValue.value - SCALE_STEP)
-  settingsStore.setScale(newScale)
+  editorStore.canvasControls.setScale(newScale)
 }
 
 const zoomToFit = () => {
@@ -271,7 +270,7 @@ const zoomToActualSize = () => {
     return
   }
 
-  settingsStore.setScale(1)
+  editorStore.canvasControls.setScale(1)
 }
 
 const setScalePercent = (percent) => {
@@ -282,7 +281,7 @@ const setScalePercent = (percent) => {
       return
     }
 
-    settingsStore.setScale(newScale)
+    editorStore.canvasControls.setScale(newScale)
   }
 }
 

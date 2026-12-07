@@ -93,7 +93,7 @@
 import { computed } from 'vue'
 import { cloneDeep } from 'lodash-es'
 import { storeToRefs } from 'pinia'
-import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
+import { useEditorStore } from '@/store/modules/useEditorStore'
 import { createDefaultNodeAction } from '@/utils/runtimeEvents'
 
 const actionTypeOptions = [
@@ -110,7 +110,7 @@ const props = defineProps({
   },
 })
 
-const nodesStore = useEditorNodesStore()
+const nodesStore = useEditorStore()
 const { nodeList } = storeToRefs(nodesStore)
 
 const normalizedActions = computed(() => {

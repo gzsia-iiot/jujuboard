@@ -1,6 +1,14 @@
 type AnimationFrameCallback = (time: number) => void
+type TestResizeObserver = {
+  callback: ResizeObserverCallback
+  elements: Set<HTMLDivElement>
+  disconnected: boolean
+}
 
-const setGlobal = (key: 'document' | 'requestAnimationFrame' | 'cancelAnimationFrame', value: unknown) => {
+const setGlobal = (
+  key: 'document' | 'requestAnimationFrame' | 'cancelAnimationFrame' | 'ResizeObserver',
+  value: unknown,
+) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, key)
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
   return () => {
@@ -55,10 +63,31 @@ export const installKonvaTestEnvironment = () => {
     },
   }
   const frames = new Map<number, AnimationFrameCallback>()
+  const observers = new Set<TestResizeObserver>()
   let nextFrameId = 1
+
+  class MockResizeObserver {
+    private observer: TestResizeObserver
+
+    constructor(callback: ResizeObserverCallback) {
+      this.observer = { callback, elements: new Set(), disconnected: false }
+      observers.add(this.observer)
+    }
+
+    observe(element: HTMLDivElement) {
+      this.observer.elements.add(element)
+    }
+
+    disconnect() {
+      this.observer.disconnected = true
+      this.observer.elements.clear()
+      observers.delete(this.observer)
+    }
+  }
 
   const restoreGlobals = [
     setGlobal('document', document),
+    setGlobal('ResizeObserver', MockResizeObserver),
     setGlobal('requestAnimationFrame', (callback: AnimationFrameCallback) => {
       const id = nextFrameId++
       frames.set(id, callback)
@@ -73,10 +102,28 @@ export const installKonvaTestEnvironment = () => {
     createContainer: (width = 1280, height = 720) =>
       ({ clientWidth: width, clientHeight: height, style: {} }) as HTMLDivElement,
     getPendingFrameCount: () => frames.size,
+    getResizeObserverCount: () => observers.size,
+    resizeContainer: (container: HTMLDivElement, width: number, height: number) => {
+      Object.assign(container, { clientWidth: width, clientHeight: height })
+      for (const observer of observers) {
+        if (!observer.elements.has(container)) continue
+        observer.callback(
+          [{ contentRect: { width, height } } as ResizeObserverEntry],
+          observer as unknown as ResizeObserver,
+        )
+      }
+    },
     flushAnimationFrames: () => {
       const callbacks = [...frames.values()]
       frames.clear()
       callbacks.forEach((callback) => callback(16))
+    },
+    settleAnimationFrames: () => {
+      for (let count = 0; count < 10 && frames.size > 0; count += 1) {
+        const callbacks = [...frames.values()]
+        frames.clear()
+        callbacks.forEach((callback) => callback(16))
+      }
     },
     restore: () => {
       frames.clear()

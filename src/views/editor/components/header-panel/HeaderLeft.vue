@@ -29,27 +29,13 @@
 import { ref } from 'vue'
 import { IconDown, IconUp, IconDownload, IconImport } from '@arco-design/web-vue/es/icon'
 import ImportFileJSON from './ImportFileJSON.vue'
-import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
-import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
-import {
-  createBoardDocument,
-  getBoardDocumentSchema,
-  normalizeBoardDocument,
-  saveBoardDocumentToRegistry,
-} from '@/utils/boardDocuments'
+import { useEditorStore } from '@/store/modules/useEditorStore'
+import { getBoardDocumentSchema, normalizeBoardDocument } from '@/utils/boardDocuments'
 
-const editorStore = useEditorNodesStore()
-const settingsStore = useEditorSettingsStore()
+const editorStore = useEditorStore()
 const boardDocumentSchema = getBoardDocumentSchema()
 
-const createCurrentBoardDocument = () => {
-  return createBoardDocument({
-    meta: settingsStore.documentMeta,
-    nodes: editorStore.nodeList,
-    canvasState: settingsStore.canvasState,
-    themeSettings: settingsStore.themeSettings,
-  })
-}
+const createCurrentBoardDocument = () => editorStore.exportDocument()
 
 const handleSelect = (value) => {
   if (value === 'export-json') {
@@ -73,9 +59,7 @@ const handleSelect = (value) => {
 const jsonUploadVisible = ref(false)
 const handleImportJSON = (json) => {
   const document = normalizeBoardDocument(json)
-  settingsStore.applyBoardDocumentSettings(document)
-  editorStore.importNodes(document.nodes)
-  saveBoardDocumentToRegistry(document)
+  editorStore.importDocument(document)
 
   console.info('Imported board document', {
     schema: boardDocumentSchema.shape,

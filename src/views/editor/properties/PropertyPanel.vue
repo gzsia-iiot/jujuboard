@@ -82,9 +82,7 @@
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { get, has, set } from 'lodash-es'
-import { useEditorNodesStore } from '@/store/modules/useEditorNodes'
-import { useEditorSelectionStore } from '@/store/modules/useEditorSelection'
-import { useEditorSettingsStore } from '@/store/modules/useEditorSettings'
+import { useEditorStore } from '@/store/modules/useEditorStore'
 import {
   getNodeConfig,
   getMultiNodeConfig,
@@ -107,9 +105,9 @@ import BindingsPanel from './BindingsPanel.vue'
 import EventPanel from './EventPanel.vue'
 import ActionPanel from './ActionPanel.vue'
 
-const nodesStore = useEditorNodesStore()
-const selectionStore = useEditorSelectionStore()
-const settingsStore = useEditorSettingsStore()
+const nodesStore = useEditorStore()
+const selectionStore = nodesStore
+const settingsStore = nodesStore
 
 const { firstId, isEmpty, selectedIds } = storeToRefs(selectionStore)
 const activeSection = ref('basic')

@@ -165,6 +165,10 @@ const normalizeResolvedValue = (rule, runtimeValue, literalValue) => {
   return String(runtimeValue)
 }
 
+export const resolveBindingValue = (rule, runtimeValue, literalValue) => {
+  return normalizeResolvedValue(rule, runtimeValue, literalValue)
+}
+
 const setResolvedBindingValue = (targetNode, rule, nextValue) => {
   if (PSEUDO_BINDING_PROPERTIES.has(rule.property)) {
     set(targetNode.bindingValues, rule.property, nextValue)
