@@ -32,26 +32,33 @@
           >
         </div>
 
-        <ar-select
-          v-if="showRemoteTagSelector"
-          size="small"
-          allow-search
-          allow-clear
-          :loading="isTagCatalogLoading"
-          placeholder="选择 Tag"
-          :model-value="binding.tagId"
-          :options="getTagOptions(binding.tagId)"
-          @change="(value) => commitBindingChange(binding.id, 'tagId', value || '')"
-        />
+        <div class="flex items-center gap-2">
+          <div class="flex-1 min-w-0">
+            <ar-select
+              v-if="showRemoteTagSelector"
+              size="small"
+              allow-search
+              allow-clear
+              :loading="isTagCatalogLoading"
+              placeholder="选择 Tag"
+              :model-value="binding.tagId"
+              :options="getTagOptions(binding.tagId)"
+              @change="(value) => commitBindingChange(binding.id, 'tagId', value || '')"
+            />
 
-        <ar-input
-          v-else
-          size="small"
-          placeholder="Tag ID"
-          :model-value="binding.tagId"
-          @update:model-value="(value) => patchBinding(binding.id, { tagId: value })"
-          @change="(value) => commitBindingChange(binding.id, 'tagId', value)"
-        />
+            <ar-input
+              v-else
+              size="small"
+              placeholder="Tag ID"
+              :model-value="binding.tagId"
+              @update:model-value="(value) => patchBinding(binding.id, { tagId: value })"
+              @change="(value) => commitBindingChange(binding.id, 'tagId', value)"
+            />
+          </div>
+          <ar-button size="small" type="outline" @click="openVariableSelector(binding)">
+            选择
+          </ar-button>
+        </div>
 
         <div v-if="tagCatalogLoadError" class="text-xs text-amber-600 pl-1">
           {{ tagCatalogLoadError }}，当前回退为手动输入。
@@ -76,16 +83,23 @@
         新增绑定
       </ar-button>
     </div>
+
+    <VariableSelectorDialog
+      v-model:visible="variableSelectorVisible"
+      :current-value="activeBinding?.tagId || ''"
+      @select="handleVariableSelect"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { cloneDeep } from 'lodash-es'
 import { useTagCatalog } from '@/composables/useTagCatalog'
 import { useEditorStore } from '@/store/modules/useEditorStore'
 import { getBindablePropsForComponent } from '@/elements/builtInElements'
 import { normalizeDataBindings } from '@/utils/propertyBindings'
+import VariableSelectorDialog from '@/variables/VariableSelectorDialog.vue'
 
 const props = defineProps({
   node: {
@@ -125,6 +139,12 @@ const normalizedBindings = computed(() => {
     return bindablePropKeys.value.has(binding.property)
   })
 })
+
+const variableSelectorVisible = ref(false)
+const activeBindingId = ref('')
+const activeBinding = computed(() =>
+  normalizedBindings.value.find((binding) => binding.id === activeBindingId.value),
+)
 
 const usedProperties = computed(
   () => new Set(normalizedBindings.value.map((binding) => binding.property)),
@@ -183,6 +203,17 @@ const commitBindingChange = (bindingId, field, value) => {
   }
 
   updateNodeBindings(nextBindings, true)
+}
+
+const openVariableSelector = (binding) => {
+  activeBindingId.value = binding.id
+  variableSelectorVisible.value = true
+}
+
+const handleVariableSelect = (variable) => {
+  if (!activeBindingId.value) return
+  commitBindingChange(activeBindingId.value, 'tagId', variable.id)
+  activeBindingId.value = ''
 }
 
 const getPropertyOptions = (currentProperty = '') => {

@@ -25,6 +25,7 @@ declare module 'vue' {
     ArSpace: typeof import('@arco-design/web-vue')['Space']
     ArSpin: typeof import('@arco-design/web-vue')['Spin']
     ArSwitch: typeof import('@arco-design/web-vue')['Switch']
+    ArTable: typeof import('@arco-design/web-vue')['Table']
     ArTabPane: typeof import('@arco-design/web-vue')['TabPane']
     ArTabs: typeof import('@arco-design/web-vue')['Tabs']
     ArText: typeof import('./src/components/ArText.vue')['default']
