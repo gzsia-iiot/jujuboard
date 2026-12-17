@@ -66,6 +66,23 @@
         </div>
       </div>
 
+      <div v-if="hasContextVariables" class="space-y-3">
+        <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider">上下文变量</h4>
+        <div
+          v-for="(value, key) in selectedNode.contextVars"
+          :key="key"
+          class="flex items-center justify-between gap-2"
+        >
+          <label class="text-sm text-gray-600 w-20 truncate">${{ key }}</label>
+          <ar-input
+            size="small"
+            :model-value="value"
+            :disabled="hasLockedSelection"
+            @change="(nextValue) => updateContextVariable(key, nextValue)"
+          />
+        </div>
+      </div>
+
       <BindingsPanel v-if="showBindingsPanel" :node="selectedNode" />
       <EventPanel v-if="showEventPanel" :node="selectedNode" />
       <ActionPanel v-if="showActionPanel" :node="selectedNode" />
@@ -171,6 +188,24 @@ const selectedNode = computed(() => {
   if (isEmpty.value) return null
   return nodesStore.findNode(firstId.value)
 })
+
+const hasContextVariables = computed(() => {
+  return Boolean(
+    !isBatchMode.value &&
+    selectedNode.value?.contextVars &&
+    Object.keys(selectedNode.value.contextVars).length > 0,
+  )
+})
+
+const updateContextVariable = (key, value) => {
+  if (!firstId.value || !selectedNode.value) return
+  nodesStore.updateNodeWithHistory(firstId.value, {
+    contextVars: {
+      ...selectedNode.value.contextVars,
+      [key]: value,
+    },
+  })
+}
 
 const panelHeader = computed(() => {
   if (isEmpty.value) {

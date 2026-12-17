@@ -57,6 +57,37 @@ export const mockVariables: VariableDefinition[] = [
   variable('energy.power', '实时功率', '环境与能耗', 'number', 'kW', '设备或回路当前有功功率'),
 ]
 
+export interface RemoteVariableDefinition {
+  id: string
+  name?: string
+  path?: string
+  dataType?: string
+  unit?: string
+  access?: string
+  description?: string
+  sourceId?: string
+  address?: string
+}
+
+export const resolveVariableCatalog = (
+  remoteVariables: RemoteVariableDefinition[],
+): VariableDefinition[] => {
+  if (!remoteVariables.length) return mockVariables
+
+  return remoteVariables.map((item) => ({
+    id: item.id,
+    name: item.name || item.id,
+    path: item.path || item.id,
+    category: item.path?.split('.')[0] || '远程变量',
+    dataType: item.dataType === 'number' || item.dataType === 'boolean' ? item.dataType : 'text',
+    unit: item.unit ?? '',
+    access: item.access === 'write' || item.access === 'readwrite' ? item.access : 'read',
+    description: item.description || item.name || item.id,
+    sourceId: item.sourceId ?? '',
+    address: item.address || item.id,
+  }))
+}
+
 export const filterVariables = (variables: VariableDefinition[], query: string) => {
   const keyword = query.trim().toLocaleLowerCase()
   if (!keyword) return variables

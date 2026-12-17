@@ -1,8 +1,11 @@
 import { createActionExecutor } from '../utils/actionExecutor.js'
+import { normalizeDataBindings } from '../utils/propertyBindings.js'
+import { compileBinding } from './bindings/BindingCompiler.ts'
 import {
-  normalizeDataBindings,
-  resolveBindingValue,
-} from '../utils/propertyBindings.js'
+  getBindingStatusText,
+  isSameBindingValue,
+} from './bindings/bindingOutput.ts'
+import type { BindingOutput } from './bindings/bindingOutput.ts'
 import { getNodeActionsByIds, getNodeEventsForTrigger } from '../utils/runtimeEvents.js'
 import { createTagRuntime } from '../runtime/tagRuntime.js'
 import {
@@ -16,6 +19,7 @@ import {
 import { resolveSnapshotVisualState } from '../elements/snapshotVisualState.js'
 import { BaseCanvas } from './BaseCanvas.ts'
 import { isDomComponent, mergeBoardNodeView, updateKonvaNode } from './Node.ts'
+import type { CompiledBinding } from './bindings/BindingCompiler.ts'
 import type { CanvasNode } from './Node.ts'
 import type {
   ActionResult,
@@ -51,9 +55,20 @@ const setPath = (target: Record<string, unknown>, path: string, value: unknown) 
 
 type BindingTarget = {
   kind: 'konva' | 'dom'
-  nodeId: string
+  compiled: CompiledBinding
   rule: DataBindingRule
 }
+
+const UNCACHED_COMPONENTS = new Set([
+  'arc-time',
+  'arc-pipeline',
+  'arc-image',
+  'arc-custom-image',
+  'arc-svg',
+  'arc-numeric-input',
+  'arc-iframe',
+  'arc-modal-iframe',
+])
 
 export interface RuntimeCallbacks extends BaseCallbacks {
   onActionTrigger?: (action: NodeAction, schema: BoardNode) => void
@@ -76,7 +91,8 @@ export class RuntimeEngine extends BaseCanvas {
   private bindingIndex = new Map<string, BindingTarget[]>()
   protected runtimeViews = new Map<string, BoardNode>()
   private tagRuntime = createTagRuntime()
-  private dirtyTagIds = new Set<string>()
+  private dirtyTargets = new Set<BindingTarget>()
+  private lastOutputs = new Map<string, BindingOutput>()
   private rafId: number | null = null
   private transport: RuntimeTransport | null
   private commandGateway: CommandGateway | null
@@ -110,6 +126,7 @@ export class RuntimeEngine extends BaseCanvas {
   public override loadDocument(document: BoardDocument) {
     this.cancelFlush()
     this.bindingIndex.clear()
+    this.lastOutputs.clear()
     this.runtimeViews.clear()
     this.commandPending.clear()
     super.loadDocument(document)
@@ -117,6 +134,7 @@ export class RuntimeEngine extends BaseCanvas {
       this.runtimeViews.set(id, structuredClone(schema))
     }
     this.compileBindings()
+    this.cacheStaticNodes()
     this.markAllBindingsDirty()
     this.scheduleFlush()
 
@@ -170,7 +188,8 @@ export class RuntimeEngine extends BaseCanvas {
       if (!this.bindingIndex.has(snapshot.tagId)) continue
       const before = previous.get(snapshot.tagId)
       if (!before || this.isSnapshotChanged(before, snapshot)) {
-        this.dirtyTagIds.add(snapshot.tagId)
+        const targets = this.bindingIndex.get(snapshot.tagId) ?? []
+        targets.forEach((target) => this.dirtyTargets.add(target))
       }
     }
     this.scheduleFlush()
@@ -309,22 +328,47 @@ export class RuntimeEngine extends BaseCanvas {
     )
   }
 
+  private cacheStaticNodes() {
+    if (this.schemaMap.size < 1000) return
+    for (const [id, schema] of this.schemaMap) {
+      const bindings = normalizeDataBindings(schema.dataBinding)
+      if (bindings.length || UNCACHED_COMPONENTS.has(schema.component)) continue
+      this.konvaNodeMap.get(id)?.cache({ pixelRatio: 1 })
+    }
+  }
+
+  private refreshNodeCache(nodeId: string) {
+    if (this.schemaMap.size < 1000) return
+    const schema = this.schemaMap.get(nodeId)
+    const node = this.konvaNodeMap.get(nodeId)
+    if (!schema || !node) return
+
+    node.clearCache()
+    if (!normalizeDataBindings(schema.dataBinding).length && !UNCACHED_COMPONENTS.has(schema.component)) {
+      node.cache({ pixelRatio: 1 })
+    }
+  }
+
   private compileBindings() {
     for (const [id, schema] of this.schemaMap) {
       const bindings = normalizeDataBindings(schema.dataBinding) as DataBindingRule[]
-      const kind = isDomComponent(schema.component) ? 'dom' : 'konva'
+      const kind: BindingTarget['kind'] = isDomComponent(schema.component) ? 'dom' : 'konva'
 
       for (const rule of bindings) {
-        if (!rule.enabled || !rule.tagId) continue
-        const list = this.bindingIndex.get(rule.tagId) ?? []
-        list.push({ kind, nodeId: id, rule })
-        this.bindingIndex.set(rule.tagId, list)
+        if (!rule.enabled) continue
+        const compiled = compileBinding(id, rule, this.bindingContextMap.get(id) ?? {})
+        const target = { kind, compiled, rule }
+        for (const tagId of compiled.deps) {
+          const list = this.bindingIndex.get(tagId) ?? []
+          list.push(target)
+          this.bindingIndex.set(tagId, list)
+        }
       }
     }
   }
 
   private scheduleFlush() {
-    if (this.runtimeDestroyed || !this.dirtyTagIds.size || this.rafId !== null) return
+    if (this.runtimeDestroyed || !this.dirtyTargets.size || this.rafId !== null) return
     this.rafId = requestAnimationFrame(() => this.flushTelemetry())
   }
 
@@ -333,39 +377,50 @@ export class RuntimeEngine extends BaseCanvas {
     const konvaUpdates = new Map<CanvasNode, Partial<BoardNode>>()
     const domUpdates = new Map<string, Record<string, any>>()
 
-    for (const tagId of this.dirtyTagIds) {
-      const snapshot = this.tagRuntime.getSnapshot(tagId) as TagSnapshot | null
-      const targets = this.bindingIndex.get(tagId)
-      if (!targets) continue
+    for (const target of this.dirtyTargets) {
+      const { compiled, rule } = target
+      const snapshot = this.tagRuntime.getSnapshot(compiled.deps[0]) as TagSnapshot | null
+      const view = this.runtimeViews.get(compiled.nodeId)
+      if (!view) continue
+      const literalValue = compiled.targetProp === 'value'
+        ? getPath(view.bindingValues, 'value') ?? rule.fallbackValue
+        : getPath(view, compiled.targetProp)
+      const nextValue = compiled.evaluate(
+        (tagId) => this.tagRuntime.getSnapshot(tagId)?.value,
+        literalValue,
+      )
+      const output: BindingOutput = {
+        value: nextValue,
+        statusText: compiled.targetProp === 'value' ? getBindingStatusText(snapshot) : '',
+      }
+      const outputKey = `${compiled.nodeId}:${compiled.ruleId}`
+      const previous = this.lastOutputs.get(outputKey)
 
-      for (const target of targets) {
-        const view = this.runtimeViews.get(target.nodeId)
-        if (!view) continue
-        const literalValue = target.rule.property === 'value'
-          ? getPath(view.bindingValues, 'value') ?? target.rule.fallbackValue
-          : getPath(view, target.rule.property)
-        const nextValue = resolveBindingValue(target.rule, snapshot?.value, literalValue)
+      if (previous && isSameBindingValue(previous, output)) {
+        this.updateBindingSnapshotOnly(compiled.nodeId, rule, snapshot)
+        continue
+      }
+      this.lastOutputs.set(outputKey, output)
 
-        if (target.kind === 'konva') {
-          const node = this.konvaNodeMap.get(target.nodeId)
-          if (!node) continue
-          let props = konvaUpdates.get(node)
-          if (!props) {
-            props = {}
-            konvaUpdates.set(node, props)
-          }
-          this.appendBindingProps(props, target.rule, nextValue, snapshot)
-        } else {
-          let props = domUpdates.get(target.nodeId)
-          if (!props) {
-            props = {}
-            domUpdates.set(target.nodeId, props)
-          }
-          this.appendBindingProps(props, target.rule, nextValue, snapshot)
+      if (target.kind === 'konva') {
+        const node = this.konvaNodeMap.get(compiled.nodeId)
+        if (!node) continue
+        let props = konvaUpdates.get(node)
+        if (!props) {
+          props = {}
+          konvaUpdates.set(node, props)
         }
+        this.appendBindingProps(props, rule, nextValue, snapshot)
+      } else {
+        let props = domUpdates.get(compiled.nodeId)
+        if (!props) {
+          props = {}
+          domUpdates.set(compiled.nodeId, props)
+        }
+        this.appendBindingProps(props, rule, nextValue, snapshot)
       }
     }
-    this.dirtyTagIds.clear()
+    this.dirtyTargets.clear()
 
     for (const [node, props] of konvaUpdates) {
       this.applyRuntimeProps(node.id(), props)
@@ -376,7 +431,36 @@ export class RuntimeEngine extends BaseCanvas {
     if (domUpdates.size > 0) {
       this.callbacks.onDomTelemetry?.(domUpdates)
     }
-    this.requestDraw()
+    if (konvaUpdates.size > 0 || domUpdates.size > 0) this.requestDraw()
+  }
+
+  private updateBindingSnapshotOnly(
+    nodeId: string,
+    rule: DataBindingRule,
+    snapshot: TagSnapshot | null,
+  ) {
+    const current = this.runtimeViews.get(nodeId)
+    if (!current) return
+    const props: Partial<BoardNode> = {}
+    this.appendBindingSnapshot(props, rule, snapshot)
+    this.runtimeViews.set(nodeId, mergeBoardNodeView(current, props))
+
+    const schema = this.schemaMap.get(nodeId)
+    const node = this.konvaNodeMap.get(nodeId)
+    if (schema && node && !node.isCached() && !UNCACHED_COMPONENTS.has(schema.component)) {
+      node.cache({ pixelRatio: 1 })
+    }
+  }
+
+  private appendBindingSnapshot(
+    props: Partial<BoardNode>,
+    rule: DataBindingRule,
+    snapshot: TagSnapshot | null,
+  ) {
+    const snapshots = typeof props.bindingSnapshots === 'object' && props.bindingSnapshots
+      ? props.bindingSnapshots
+      : {}
+    props.bindingSnapshots = { ...snapshots, [rule.property]: snapshot }
   }
 
   private appendBindingProps(
@@ -385,10 +469,7 @@ export class RuntimeEngine extends BaseCanvas {
     value: unknown,
     snapshot: TagSnapshot | null,
   ) {
-    const snapshots = typeof props.bindingSnapshots === 'object' && props.bindingSnapshots
-      ? props.bindingSnapshots
-      : {}
-    props.bindingSnapshots = { ...snapshots, [rule.property]: snapshot }
+    this.appendBindingSnapshot(props, rule, snapshot)
 
     if (rule.property === 'value') {
       const values = typeof props.bindingValues === 'object' && props.bindingValues
@@ -407,6 +488,7 @@ export class RuntimeEngine extends BaseCanvas {
 
     const node = this.konvaNodeMap.get(nodeId)
     if (node) updateKonvaNode(node, props, current)
+    this.refreshNodeCache(nodeId)
     if (isDomComponent(current.component)) this.emitDomWidget(nodeId)
     this.requestDraw()
   }
@@ -543,7 +625,7 @@ export class RuntimeEngine extends BaseCanvas {
   private getValueTagId(schema: BoardNode) {
     if (!Array.isArray(schema.dataBinding)) return ''
     const binding = schema.dataBinding.find((rule) => rule.property === 'value')
-    return binding?.tagId.trim() ?? ''
+    return binding?.tagId?.trim() ?? ''
   }
 
   private isDirectButtonCommandEnabled(schema: BoardNode) {
@@ -567,7 +649,9 @@ export class RuntimeEngine extends BaseCanvas {
   }
 
   private markAllBindingsDirty() {
-    for (const tagId of this.bindingIndex.keys()) this.dirtyTagIds.add(tagId)
+    for (const targets of this.bindingIndex.values()) {
+      targets.forEach((target) => this.dirtyTargets.add(target))
+    }
   }
 
   private isSnapshotChanged(before: TagSnapshot, next: TagSnapshot) {
@@ -587,7 +671,7 @@ export class RuntimeEngine extends BaseCanvas {
       globalThis.cancelAnimationFrame?.(this.rafId)
       this.rafId = null
     }
-    this.dirtyTagIds.clear()
+    this.dirtyTargets.clear()
   }
 
   public override destroy() {
@@ -601,6 +685,7 @@ export class RuntimeEngine extends BaseCanvas {
     }
     this.cancelFlush()
     this.bindingIndex.clear()
+    this.lastOutputs.clear()
     this.runtimeViews.clear()
     this.commandPending.clear()
     this.tagRuntime.clearAll()

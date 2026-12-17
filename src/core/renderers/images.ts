@@ -31,6 +31,7 @@ const loadImage = (node: Konva.Image, url: string) => {
     const current = imageStates.get(node)
     if (!current || current.destroyed || current.url !== url) return
     node.image(image)
+    node.clearCache()
     node.getLayer()?.batchDraw()
   }
   image.src = url

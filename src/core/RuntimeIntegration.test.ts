@@ -307,3 +307,38 @@ test('bad quality and transport state update component status visuals', (t) => {
   environment.flushAnimationFrames()
   assert.match(group.findOne('.status').text(), /离线/)
 })
+
+
+test('expression bindings subscribe every dependency and evaluate once per frame', async (t) => {
+  const transport = new MockTransport()
+  const { runtime, environment } = createRuntime(t, [
+    {
+      id: 'power',
+      name: '功率',
+      component: 'arc-text',
+      x: 0,
+      y: 0,
+      properties: { visible: true },
+      dataBinding: [{
+        id: 'binding-expression',
+        property: 'text',
+        mode: 'expression',
+        expression: '${voltage} * ${current} / 1000',
+        fallbackValue: '--',
+        enabled: true,
+        valueType: 'number',
+      }],
+    },
+  ], { transport })
+
+  await runtime.connectRuntime()
+  assert.deepEqual(transport.getSubscribedTagIds().sort(), ['current', 'voltage'])
+
+  transport.emitSnapshots([snapshot('voltage', 220), snapshot('current', 10)])
+  environment.flushAnimationFrames()
+  assert.equal(runtime.getView('power').text, 2.2)
+
+  transport.emitSnapshots([snapshot('voltage', 230)])
+  environment.flushAnimationFrames()
+  assert.equal(runtime.getView('power').text, 2.3)
+})

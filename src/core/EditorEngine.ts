@@ -1,6 +1,7 @@
 import Konva from 'konva'
 import { createBoardDocument } from '../utils/boardDocuments.ts'
 import { BaseCanvas } from './BaseCanvas.ts'
+import { collectBoardNodeIds } from './nodeTree.ts'
 import {
   createAlignUpdates,
   createBoundsSnapStops,
@@ -17,10 +18,8 @@ import type {
   SnapMatch,
 } from './editorGeometry.ts'
 import {
-  createKonvaNode,
   destroyKonvaNode,
   isDomComponent,
-  mountKonvaNode,
   normalizeKonvaNodeTransform,
   updateKonvaNode,
 } from './Node.ts'
@@ -186,17 +185,37 @@ export class EditorEngine extends BaseCanvas {
   }
 
   public exportDocument(): BoardDocument {
-    const nodes = this.zOrder
+    const sourceRoots = [...this.documentShell.nodes].sort(
+      (left, right) => this.rootOrder.indexOf(left.id) - this.rootOrder.indexOf(right.id),
+    )
+    const sourceRootIds = new Set(sourceRoots.map((node) => node.id))
+    const nodes = this.materializeDocumentNodes(sourceRoots)
+    const additions = this.rootOrder
+      .filter((id) => !sourceRootIds.has(id))
       .map((id) => this.schemaMap.get(id))
       .filter((node): node is BoardNode => Boolean(node))
       .map((node) => structuredClone(node))
 
     return createBoardDocument({
       meta: this.documentShell.meta,
-      nodes,
+      nodes: [...nodes, ...additions],
       canvasState: this.documentShell.settings.canvasState,
       themeSettings: this.documentShell.settings.themeSettings,
     })
+  }
+
+  private materializeDocumentNodes(sourceNodes: BoardNode[]): BoardNode[] {
+    return sourceNodes
+      .map((source) => {
+        const current = this.schemaMap.get(source.id)
+        if (!current) return null
+        const clone = structuredClone(current)
+        if (source.children) {
+          clone.children = this.materializeDocumentNodes(source.children)
+        }
+        return clone
+      })
+      .filter((node): node is BoardNode => Boolean(node))
   }
 
   public addNode(schema: BoardNode) {
@@ -755,10 +774,12 @@ export class EditorEngine extends BaseCanvas {
     const cloned = schemas.map((schema) => structuredClone(schema))
     const ids = new Set<string>()
     for (const schema of cloned) {
-      if (this.schemaMap.has(schema.id) || ids.has(schema.id)) {
-        throw new Error(`Duplicate node id: ${schema.id}`)
+      for (const id of collectBoardNodeIds([schema])) {
+        if (this.schemaMap.has(id) || ids.has(id)) {
+          throw new Error(`Duplicate node id: ${id}`)
+        }
+        ids.add(id)
       }
-      ids.add(schema.id)
     }
     this.executeCommand({
       execute: () => cloned.forEach((schema) => this.internalInsertNode(schema)),
@@ -769,7 +790,7 @@ export class EditorEngine extends BaseCanvas {
 
   private pasteNodes(offset: number) {
     const groupIds = new Map<string, string>()
-    const schemas = this.clipboard.map((node) => {
+    const cloneWithNewIds = (node: BoardNode): BoardNode => {
       const sourceGroupId = node.groupId
       if (sourceGroupId && !groupIds.has(sourceGroupId)) groupIds.set(sourceGroupId, this.createId())
       return {
@@ -779,8 +800,10 @@ export class EditorEngine extends BaseCanvas {
         x: node.x + offset,
         y: node.y + offset,
         groupId: sourceGroupId ? groupIds.get(sourceGroupId) : undefined,
+        children: node.children?.map((child) => cloneWithNewIds(child)),
       }
-    })
+    }
+    const schemas = this.clipboard.map((node) => cloneWithNewIds(node))
     const inserted = this.insertNodesWithHistory(schemas)
     if (inserted) this.selectNodes(schemas.map((schema) => schema.id))
     return inserted
@@ -788,20 +811,7 @@ export class EditorEngine extends BaseCanvas {
 
   private internalInsertNode(schema: BoardNode, index?: number) {
     const cloned = structuredClone(schema)
-    this.schemaMap.set(cloned.id, cloned)
-    if (index !== undefined && index >= 0 && index <= this.zOrder.length) {
-      this.zOrder.splice(index, 0, cloned.id)
-    } else {
-      this.zOrder.push(cloned.id)
-    }
-
-    const node = createKonvaNode(cloned)
-    node.setAttr('rendererMode', this.rendererMode)
-    this.konvaNodeMap.set(cloned.id, node)
-    this.mainLayer.add(node as Konva.Group | Konva.Shape)
-    mountKonvaNode(node, cloned)
-    if (index !== undefined) node.zIndex(index)
-    this.onNodeCreated(node, cloned)
+    this.mountDocumentNode(cloned, {}, true, index)
 
     if (isDomComponent(cloned.component)) this.emitDomWidgets()
     this.emitLayerChange()
@@ -810,18 +820,25 @@ export class EditorEngine extends BaseCanvas {
 
   private internalRemoveNode(id: string) {
     const schema = this.schemaMap.get(id)
-    const node = this.konvaNodeMap.get(id)
-    if (node) destroyKonvaNode(node)
-    this.konvaNodeMap.delete(id)
-    this.schemaMap.delete(id)
-    this.selectedIds.delete(id)
+    if (!schema) return
+    const ids = new Set(collectBoardNodeIds([schema]))
 
-    const index = this.zOrder.indexOf(id)
-    if (index > -1) this.zOrder.splice(index, 1)
-    if (schema && isDomComponent(schema.component)) {
-      this.emitDomWidgetRemove(id)
-      this.emitDomWidgets()
+    for (const nodeId of ids) {
+      const node = this.konvaNodeMap.get(nodeId)
+      if (node) destroyKonvaNode(node)
+      const component = this.schemaMap.get(nodeId)?.component
+      this.konvaNodeMap.delete(nodeId)
+      this.schemaMap.delete(nodeId)
+      this.bindingContextMap.delete(nodeId)
+      this.selectedIds.delete(nodeId)
+      if (isDomComponent(component ?? '')) {
+        this.emitDomWidgetRemove(nodeId)
+      }
     }
+
+    this.zOrder = this.zOrder.filter((nodeId) => !ids.has(nodeId))
+    this.rootOrder = this.rootOrder.filter((nodeId) => !ids.has(nodeId))
+    this.emitDomWidgets()
     this.emitLayerChange()
     this.requestDraw()
   }
@@ -873,6 +890,7 @@ export class EditorEngine extends BaseCanvas {
 
   private applyLayerOrder(order: string[]) {
     this.zOrder = [...order]
+    this.rootOrder = order.filter((id) => this.rootOrder.includes(id))
     this.zOrder.forEach((id, index) => this.konvaNodeMap.get(id)?.zIndex(index))
     this.emitLayerChange()
     this.requestDraw()

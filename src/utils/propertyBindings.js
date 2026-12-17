@@ -48,6 +48,12 @@ const normalizeBindingRule = (rule = {}, options = {}) => {
     fallbackValue: rule.fallbackValue,
     enabled: rule.enabled !== false,
     valueType: normalizeString(rule.valueType) || DEFAULT_BINDING_VALUE_TYPE,
+    ...(rule.mode !== undefined ? { mode: rule.mode } : {}),
+    ...(rule.decimals !== undefined ? { decimals: rule.decimals } : {}),
+    ...(rule.format !== undefined ? { format: rule.format } : {}),
+    ...(rule.valueMap !== undefined ? { valueMap: rule.valueMap } : {}),
+    ...(rule.ranges !== undefined ? { ranges: rule.ranges } : {}),
+    ...(rule.expression !== undefined ? { expression: rule.expression } : {}),
   }
 }
 

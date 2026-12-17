@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { filterVariables, groupVariables, mockVariables } from './variableCatalog.ts'
+import {
+  filterVariables,
+  groupVariables,
+  mockVariables,
+  resolveVariableCatalog,
+} from './variableCatalog.ts'
 
 test('mock variable catalog contains 20 unique common variables', () => {
   assert.equal(mockVariables.length, 20)
@@ -31,4 +36,26 @@ test('variable catalog groups items without changing their order', () => {
   ])
   assert.ok(groups.every((group) => group.items.length === 5))
   assert.equal(groups.flatMap((group) => group.items).length, 20)
+})
+
+
+test('variable catalog provider falls back to mock data and normalizes remote tags', () => {
+  assert.equal(resolveVariableCatalog([]), mockVariables)
+
+  const remote = resolveVariableCatalog([
+    {
+      id: 'pump_01.temp',
+      name: '一号泵温度',
+      path: 'pump_01.temp',
+      dataType: 'number',
+      unit: '°C',
+      access: 'readwrite',
+      description: '一号泵实时温度',
+    },
+  ])
+  assert.equal(remote.length, 1)
+  assert.equal(remote[0].category, 'pump_01')
+  assert.equal(remote[0].dataType, 'number')
+  assert.equal(remote[0].access, 'readwrite')
+  assert.equal(remote[0].address, 'pump_01.temp')
 })

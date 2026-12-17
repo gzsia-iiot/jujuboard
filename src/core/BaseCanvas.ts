@@ -32,6 +32,8 @@ export abstract class BaseCanvas {
   protected konvaNodeMap = new Map<string, CanvasNode>()
   protected schemaMap = new Map<string, BoardNode>()
   protected zOrder: string[] = []
+  protected rootOrder: string[] = []
+  protected bindingContextMap = new Map<string, Record<string, string>>()
   protected documentShell = createBoardDocument()
   protected rendererMode: 'editor' | 'runtime' = 'runtime'
 
@@ -94,12 +96,16 @@ export abstract class BaseCanvas {
   public loadDocument(rawDocument: BoardDocument) {
     const document = normalizeBoardDocument(rawDocument)
     const ids = new Set<string>()
-    for (const node of document.nodes) {
-      if (ids.has(node.id)) throw new Error(`Duplicate node id: ${node.id}`)
-      ids.add(node.id)
+    const validateNodes = (nodes: BoardNode[]) => {
+      for (const node of nodes) {
+        if (ids.has(node.id)) throw new Error(`Duplicate node id: ${node.id}`)
+        ids.add(node.id)
+        validateNodes(node.children ?? [])
+      }
     }
+    validateNodes(document.nodes)
     this.clearScene()
-    this.documentShell = structuredClone({ ...document, nodes: [] })
+    this.documentShell = structuredClone(document)
 
     const { width, height } = document.settings.canvasState
     const bgRect = new Konva.Rect({
@@ -146,21 +152,46 @@ export abstract class BaseCanvas {
     this.syncBackground()
 
     for (const rawNode of document.nodes) {
-      const nodeSchema = structuredClone(rawNode)
-      this.schemaMap.set(nodeSchema.id, nodeSchema)
-      this.zOrder.push(nodeSchema.id)
-
-      const konvaNode = createKonvaNode(nodeSchema)
-      konvaNode.setAttr('rendererMode', this.rendererMode)
-      this.konvaNodeMap.set(nodeSchema.id, konvaNode)
-      this.mainLayer.add(konvaNode as Konva.Group | Konva.Shape)
-      mountKonvaNode(konvaNode, nodeSchema)
-      this.onNodeCreated(konvaNode, nodeSchema)
+      this.mountDocumentNode(rawNode, {}, true)
     }
 
     this.emitDomWidgets()
     this.emitViewport()
     this.requestDraw()
+  }
+
+  protected mountDocumentNode(
+    rawNode: BoardNode,
+    inheritedContext: Record<string, string>,
+    isRoot: boolean,
+    index?: number,
+  ) {
+    const nodeSchema = structuredClone(rawNode)
+    this.schemaMap.set(nodeSchema.id, nodeSchema)
+    this.bindingContextMap.set(nodeSchema.id, {
+      ...inheritedContext,
+      ...(nodeSchema.contextVars ?? {}),
+    })
+    if (isRoot) {
+      if (index !== undefined && index >= 0 && index <= this.rootOrder.length) {
+        this.rootOrder.splice(index, 0, nodeSchema.id)
+      } else {
+        this.rootOrder.push(nodeSchema.id)
+      }
+    }
+    this.zOrder.push(nodeSchema.id)
+
+    const konvaNode = createKonvaNode(nodeSchema)
+    konvaNode.setAttr('rendererMode', this.rendererMode)
+    this.konvaNodeMap.set(nodeSchema.id, konvaNode)
+    this.mainLayer.add(konvaNode as Konva.Group | Konva.Shape)
+    mountKonvaNode(konvaNode, nodeSchema)
+    this.onNodeCreated(konvaNode, nodeSchema)
+
+    const context = this.bindingContextMap.get(nodeSchema.id) ?? {}
+    for (const child of nodeSchema.children ?? []) {
+      this.mountDocumentNode(child, context, false)
+    }
   }
 
   public updateDocumentSettings(
@@ -434,7 +465,9 @@ export abstract class BaseCanvas {
     this.bgLayer.destroyChildren()
     this.konvaNodeMap.clear()
     this.schemaMap.clear()
+    this.bindingContextMap.clear()
     this.zOrder = []
+    this.rootOrder = []
   }
 
   private clampScale(scale: number) {

@@ -13,7 +13,7 @@
   >
     <div class="variable-selector">
       <div class="variable-selector-description">
-        从常用测点中选择要绑定的变量，共 {{ mockVariables.length }} 条模拟数据。
+        从变量目录中选择要绑定的变量，共 {{ variables.length }} 条。
       </div>
       <ar-input
         v-model="query"
@@ -62,14 +62,15 @@ import { filterVariables, mockVariables } from './variableCatalog'
 
 const props = defineProps({
   currentValue: { type: String, default: '' },
+  variables: { type: Array, default: () => mockVariables },
 })
 const emit = defineEmits(['select'])
 const visible = defineModel('visible', { default: false })
 const query = ref('')
 const selectedId = ref('')
-const filteredVariables = computed(() => filterVariables(mockVariables, query.value))
+const filteredVariables = computed(() => filterVariables(props.variables, query.value))
 const selectedVariable = computed(() =>
-  mockVariables.find((item) => item.id === selectedId.value),
+  props.variables.find((item) => item.id === selectedId.value),
 )
 const columns = [
   { title: '变量名称', dataIndex: 'name', slotName: 'name', width: 150 },

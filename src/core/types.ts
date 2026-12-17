@@ -12,14 +12,27 @@ export interface CanvasRect {
 }
 
 export type BindingValueType = 'text' | 'number' | 'boolean' | 'color' | (string & {})
+export type BindingMode = 'direct' | 'map' | 'range' | 'expression'
+
+export interface BindingRange {
+  min?: number
+  max?: number
+  value: unknown
+}
 
 export interface DataBindingRule {
   id: string
   property: string
-  tagId: string
+  tagId?: string
   fallbackValue?: unknown
   enabled: boolean
   valueType: BindingValueType
+  mode?: BindingMode
+  decimals?: number
+  format?: string
+  valueMap?: Record<string, unknown>
+  ranges?: BindingRange[]
+  expression?: string
 }
 
 export interface DataBindingInput {
@@ -79,6 +92,8 @@ export interface BoardNode {
   events?: NodeEvent[]
   actions?: NodeAction[]
   animates?: unknown[]
+  children?: BoardNode[]
+  contextVars?: Record<string, string>
   [key: string]: unknown
 }
 
