@@ -1,5 +1,3 @@
-import { resolveNodeBindings } from './propertyBindings'
-
 const normalizeScreenId = (screenId) => {
   return typeof screenId === 'string' ? screenId.trim() : ''
 }
@@ -15,20 +13,5 @@ export const createRuntimeContext = ({ mode, screenId, visitedScreenIds = [], ..
     mode: mode === 'preview' ? 'preview' : 'editor',
     screenId: normalizedScreenId,
     visitedScreenIds: normalizedVisitedScreenIds,
-  }
-}
-
-export const createNodeRenderConfig = (
-  node,
-  runtimeContext,
-  draggable = false,
-  runtimeData = {},
-) => {
-  const resolvedNode = resolveNodeBindings(node, runtimeData)
-
-  return {
-    ...resolvedNode,
-    draggable,
-    runtimeContext,
   }
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { createTagRegistry, normalizeTagDefinitions } from './tagRegistry.js'
+import { createTagRegistry, normalizeTagDefinitions } from './tagRegistry.ts'
 
 test('normalizeTagDefinitions keeps unique tags and normalizes defaults', () => {
   const tags = normalizeTagDefinitions({
@@ -58,4 +58,12 @@ test('createTagRegistry replaces and looks up tags by tagId', () => {
     sourceId: '',
     address: '',
   })
+})
+
+test('normalizeTagDefinitions keeps only valid decimals', () => {
+  const tags = [0, 2, -1, 1.5, '2', null].map((decimals, index) => ({ id: `t${index}`, decimals }))
+  assert.deepEqual(
+    normalizeTagDefinitions(tags).map(({ decimals }) => decimals),
+    [0, 2, undefined, undefined, undefined, undefined],
+  )
 })

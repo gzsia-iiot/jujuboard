@@ -7,48 +7,97 @@
       :data-node-id="widget.schema.id"
       :style="getWidgetStyle(widget)"
     >
-      <IframeWidget
-        v-if="widget.schema.component === 'arc-iframe' || widget.schema.component === 'arc-modal-iframe'"
-        :schema="widget.schema"
-        :interactive="widget.interactive"
-        :screen-id="screenId"
-        :visited-screen-ids="visitedScreenIds"
-        :modal-open="openModalNodeIds.includes(widget.schema.id)"
-        @open="(id) => emit('open-modal', id)"
-        @close="(id) => emit('close-modal', id)"
-      />
-      <NumericInputWidget
-        v-else-if="widget.schema.component === 'arc-numeric-input'"
-        :schema="widget.schema"
-        :interactive="widget.interactive"
-        @commit="(id, value) => emit('numeric-commit', id, value)"
+      <component
+        :is="getWidget(widget.schema)"
+        v-if="getWidget(widget.schema)"
+        v-bind="getWidgetProps(widget)"
       />
       <div v-else class="canvas-dom-placeholder">{{ widget.schema.name }}</div>
     </div>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
+import type { Component, CSSProperties } from 'vue'
+import { getComponentDefinition, isModalComponent } from '@/core/components/registry'
+import type { ScreenParams } from '@/core/actions/screenParams'
+import type { DomWidgetKind } from '@/core/components/types'
+import type { BoardNode, DomWidgetSnapshot } from '@/core/types'
 import IframeWidget from './IframeWidget.vue'
 import NumericInputWidget from './NumericInputWidget.vue'
 
-const props = defineProps({
-  widgets: { type: Array, default: () => [] },
-  screenId: { type: String, default: '' },
-  visitedScreenIds: { type: Array, default: () => [] },
-  openModalNodeIds: { type: Array, default: () => [] },
-})
-const emit = defineEmits(['open-modal', 'close-modal', 'numeric-commit'])
+const props = withDefaults(
+  defineProps<{
+    widgets?: DomWidgetSnapshot[]
+    screenId?: string
+    visitedScreenIds?: string[]
+    /** 仿真预览，嵌套的画面也使用仿真数据。 */
+    simulate?: boolean
+    /** 已打开的弹窗图元和传给其中画面的参数。 */
+    openModals?: Record<string, ScreenParams>
+  }>(),
+  {
+    widgets: () => [],
+    screenId: '',
+    visitedScreenIds: () => [],
+    simulate: false,
+    openModals: () => ({}),
+  },
+)
+const emit = defineEmits<{
+  /** “默认打开”的弹窗请求打开。 */
+  'open-modal': [id: string]
+  'close-modal': [id: string]
+  'numeric-commit': [id: string, value: unknown]
+}>()
+
+// 按 DomWidgetKind 穷举：新增类型而没有对应组件时类型检查会报错。
+const DOM_WIDGETS: Record<
+  DomWidgetKind,
+  { component: Component; getProps: (widget: DomWidgetSnapshot) => Record<string, unknown> }
+> = {
+  iframe: {
+    component: IframeWidget,
+    getProps: ({ schema }) => ({
+      screenId: props.screenId,
+      visitedScreenIds: props.visitedScreenIds,
+      simulate: props.simulate,
+      modalParams: props.openModals[schema.id] ?? null,
+      onOpen: (id: string) => emit('open-modal', id),
+      onClose: (id: string) => emit('close-modal', id),
+    }),
+  },
+  'numeric-input': {
+    component: NumericInputWidget,
+    getProps: () => ({
+      onCommit: (id: string, value: unknown) => emit('numeric-commit', id, value),
+    }),
+  },
+}
+const getKind = (schema: BoardNode) => getComponentDefinition(schema.component)?.domWidget
+const getWidget = (schema: BoardNode) => {
+  const kind = getKind(schema)
+  return kind && DOM_WIDGETS[kind].component
+}
+const getWidgetProps = (widget: DomWidgetSnapshot) => {
+  const kind = getKind(widget.schema)
+  return {
+    schema: widget.schema,
+    interactive: widget.interactive,
+    ...(kind ? DOM_WIDGETS[kind].getProps(widget) : {}),
+  }
+}
 
 const orderedWidgets = computed(() => [...props.widgets].sort((left, right) => left.zIndex - right.zIndex))
-const getWidgetStyle = (widget) => ({
+const getWidgetStyle = (widget: DomWidgetSnapshot): CSSProperties => ({
   width: `${widget.schema.width || 400}px`,
   height: `${widget.schema.height || 300}px`,
   transform: `translate(${widget.transform.x}px, ${widget.transform.y}px) rotate(${widget.transform.rotation}deg) scale(${widget.transform.scaleX}, ${widget.transform.scaleY})`,
   visibility: widget.visible ? 'visible' : 'hidden',
   opacity: widget.opacity,
-  pointerEvents: widget.interactive ? 'auto' : 'none',
+  pointerEvents:
+    widget.interactive && !isModalComponent(widget.schema.component) ? 'auto' : 'none',
   zIndex: widget.zIndex,
 })
 </script>

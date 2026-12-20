@@ -36,8 +36,21 @@
           "valueType": "boolean"
         }
       ],
-      "events": [],
-      "actions": [],
+      "events": [
+        {
+          "id": "event-click",
+          "trigger": "click",
+          "enabled": true,
+          "steps": [
+            {
+              "id": "step-open",
+              "type": "navigate-screen",
+              "enabled": true,
+              "targetScreenId": "detail"
+            }
+          ]
+        }
+      ],
       "animates": []
     },
     {
@@ -58,8 +71,6 @@
       },
       "sourceKind": "screen",
       "screenId": "production-detail",
-      "events": [],
-      "actions": [],
       "animates": []
     }
   ],

@@ -54,6 +54,10 @@ class MockTransport implements RuntimeTransport {
     return () => this.errorListeners.delete(listener)
   }
 
+  onProblemChange() {
+    return () => {}
+  }
+
   getSubscribedTagIds() {
     return [...this.subscribed]
   }
@@ -168,7 +172,7 @@ test('transport subscribes bound tags, receives snapshots and disconnects cleanl
   assert.equal(transport.getListenerCount(), 0)
 })
 
-test('screen-enter and click actions drive modal, navigation and pipeline state', async (t) => {
+test('click actions open modals and navigate', async (t) => {
   const opened: string[] = []
   const navigated: string[] = []
   const nodes: BoardNode[] = [
@@ -179,23 +183,17 @@ test('screen-enter and click actions drive modal, navigation and pipeline state'
       x: 0,
       y: 0,
       properties: { visible: true },
-      events: [
-        { id: 'enter', trigger: 'screen-enter', enabled: true, actionIds: ['open'] },
-        { id: 'click', trigger: 'click', enabled: true, actionIds: ['navigate', 'stop'] },
-      ],
-      actions: [
+      events: [{ id: 'event', trigger: 'click', enabled: true, steps: [
         { id: 'open', type: 'open-modal', enabled: true, targetNodeId: 'modal' },
-        { id: 'navigate', type: 'navigate-screen', enabled: true, targetScreenId: 'detail' },
-        { id: 'stop', type: 'control-pipeline', enabled: true, targetNodeId: 'pipeline', flowEnabled: false },
-      ],
+        { id: 'go', type: 'navigate-screen', enabled: true, targetScreenId: 'detail' },
+      ] }],
     },
     {
-      id: 'pipeline',
-      name: '管线',
-      component: 'arc-pipeline',
+      id: 'modal',
+      name: '弹窗',
+      component: 'arc-modal-iframe',
       x: 0,
-      y: 100,
-      flowEnabled: true,
+      y: 0,
       properties: { visible: true },
     },
   ]
@@ -207,14 +205,13 @@ test('screen-enter and click actions drive modal, navigation and pipeline state'
   })
 
   await runtime.connectRuntime()
-  assert.deepEqual(opened, ['modal'])
+  assert.deepEqual([opened, navigated], [[], []])
   const results = await runtime.dispatchNodeTrigger('entry', 'click')
-  assert.deepEqual(navigated, ['detail'])
-  assert.equal(runtime.getView('pipeline')?.flowEnabled, false)
+  assert.deepEqual([opened, navigated], [['modal'], ['detail']])
   assert.equal(results.every((result) => result.ok), true)
 })
 
-test('direct button commands include screen context and synchronize snapshots', async (t) => {
+test('button commands include screen context and wait for telemetry readback', async (t) => {
   const commands: Array<Record<string, unknown>> = []
   const commandResults: Array<Record<string, unknown>> = []
   const gateway: CommandGateway = {
@@ -230,8 +227,12 @@ test('direct button commands include screen context and synchronize snapshots', 
       component: 'arc-button',
       x: 0,
       y: 0,
-      commandTopic: 'device/set',
-      commandValueMode: 'set-true',
+      events: [{ id: 'event', trigger: 'click', enabled: true, steps: [{
+        id: 'set',
+        type: 'send-command',
+        enabled: true,
+        tagId: 'device.running', value: true,
+      }] }],
       dataBinding: [binding('value', 'device.running', 'boolean')],
       properties: { visible: true },
     },
@@ -242,15 +243,20 @@ test('direct button commands include screen context and synchronize snapshots', 
   environment.flushAnimationFrames()
 
   assert.equal(commands.length, 1)
-  assert.equal(commands[0].topic, 'device/set')
+  assert.equal(commands[0].topic, 'tag.write')
   assert.deepEqual(commands[0].payload, { value: true, tagId: 'device.running' })
   assert.equal(commands[0].screenId, 'runtime-integration')
-  assert.equal(commandResults[0].source, 'arc-button')
-  assert.equal(runtime.getView('button')?.commandFeedback.state, 'success')
+  assert.equal(commandResults[0].source, 'button')
+  assert.equal(runtime.getView('button')?.commandFeedback.state, 'awaiting')
+  assert.equal(runtime.getView('button')?.bindingValues.value, false)
+
+  runtime.pushTelemetry({ 'device.running': true })
+  environment.flushAnimationFrames()
   assert.equal(runtime.getView('button')?.bindingValues.value, true)
+  assert.equal(runtime.getView('button')?.commandFeedback.state, 'success')
 })
 
-test('numeric input validates, clamps and writes through the command gateway', async (t) => {
+test('numeric input rejects out-of-range values and writes valid values without faking readback', async (t) => {
   const commands: Array<Record<string, unknown>> = []
   const gateway: CommandGateway = {
     execute: async (command) => {
@@ -267,7 +273,7 @@ test('numeric input validates, clamps and writes through the command gateway', a
       y: 0,
       min: 0,
       max: 10,
-      commandTopic: 'device/setpoint',
+      precision: 1,
       dataBinding: [binding('value', 'device.setpoint', 'number')],
       properties: { visible: true },
     },
@@ -277,11 +283,19 @@ test('numeric input validates, clamps and writes through the command gateway', a
   assert.equal(invalid?.ok, false)
   assert.equal(runtime.getView('numeric')?.commandFeedback.state, 'error')
 
-  const result = await runtime.commitNumericInput('numeric', '15')
+  const blank = await runtime.commitNumericInput('numeric', '')
+  assert.equal(blank?.ok, false)
+  const outOfRange = await runtime.commitNumericInput('numeric', '15')
+  assert.equal(outOfRange?.code, 'out-of-range')
+  const fraction = await runtime.commitNumericInput('numeric', '5.25')
+  assert.equal(fraction?.message, '最多允许 1 位小数，未下发')
+  assert.equal(commands.length, 0)
+
+  const result = await runtime.commitNumericInput('numeric', '8')
   environment.flushAnimationFrames()
   assert.equal(result?.ok, true)
-  assert.deepEqual(commands[0].payload, { value: 10, tagId: 'device.setpoint' })
-  assert.equal(runtime.getView('numeric')?.bindingValues.value, 10)
+  assert.deepEqual(commands[0].payload, { value: 8, tagId: 'device.setpoint' })
+  assert.equal(runtime.getView('numeric')?.bindingValues.value, 0)
 })
 
 test('bad quality and transport state update component status visuals', (t) => {

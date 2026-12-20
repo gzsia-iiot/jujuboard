@@ -1,7 +1,7 @@
 import { ref, computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import defaultImageElements from '@/assets/elements-manifest.json'
-import { builtInEditorElements } from '@/elements/builtInElements'
+import { getBuiltInElements, toImageElement } from '@/core/components/palette'
 
 const FALLBACK_CATEGORY = '未分类'
 
@@ -21,16 +21,9 @@ const createElementSearchText = (element) => {
   return [element.name, element.category].filter(Boolean).join(' ').toLowerCase()
 }
 
-/**
- * 解析默认元素列表
- * @param {Array} elementList - 元素列表
- * @returns {Array} 可用元素列表
- */
-const resolveElements = (elementList) => (Array.isArray(elementList) ? elementList : [])
-
 const getDefaultElements = () => [
-  ...builtInEditorElements,
-  ...resolveElements(defaultImageElements),
+  ...getBuiltInElements(),
+  ...defaultImageElements.map(toImageElement),
 ]
 
 /**

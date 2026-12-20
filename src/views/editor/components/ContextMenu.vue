@@ -65,17 +65,28 @@ const position = ref({ x: 0, y: 0 })
 const hasSelection = computed(() => props.selectionCount > 0)
 
 const items = computed(() => {
+  const paste = {
+    key: 'paste',
+    label: '粘贴',
+    shortcut: 'Cmd/Ctrl+V',
+    disabled: !props.editorState?.hasClipboard,
+  }
   if (hasSelection.value) {
     return [
       { key: 'pan-selection', label: '定位到选中' },
       { key: 'zoom-selection', label: '适配到选中', separator: true },
       { key: 'copy', label: '复制', shortcut: 'Cmd/Ctrl+C' },
-      { key: 'paste', label: '粘贴', shortcut: 'Cmd/Ctrl+V' },
+      { key: 'cut', label: '剪切', shortcut: 'Cmd/Ctrl+X' },
+      paste,
       {
         key: 'duplicate',
         label: props.editorState?.duplicateLabel || '重复',
         shortcut: 'Cmd/Ctrl+D',
       },
+      { key: 'copy-to-devices', label: '复制到其他设备…' },
+      props.editorState?.hasDevices
+        ? { key: 'detach-template', label: '解除模板关联' }
+        : { key: 'save-template', label: '存为设备模板…' },
       { key: 'select-all', label: '全选', shortcut: 'Cmd/Ctrl+A' },
       {
         key: 'toggle-lock',
@@ -129,7 +140,7 @@ const items = computed(() => {
     { key: 'zoom-fit', label: '适合窗口' },
     { key: 'zoom-selection', label: '适配到选中' },
     { key: 'select-all', label: '全选' },
-    { key: 'paste', label: '粘贴', shortcut: 'Cmd/Ctrl+V' },
+    paste,
     { key: 'zoom-actual', label: '实际大小' },
     { key: 'canvas-top-left', label: '移动到左上角' },
     { key: 'center-canvas', label: '居中画布' },

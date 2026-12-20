@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { createTagCatalogClient } from './tagCatalogClient.js'
+import { createTagCatalogClient } from './tagCatalogClient.ts'
 
 test('fetchTags normalizes tag catalog payload from backend response', async () => {
   const client = createTagCatalogClient({

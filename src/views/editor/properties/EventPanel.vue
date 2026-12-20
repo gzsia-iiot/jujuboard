@@ -1,40 +1,43 @@
 <template>
   <div class="space-y-3">
-    <div v-if="!normalizedEvents.length" class="text-xs text-gray-400 pl-1">当前元素还没有事件</div>
+    <div v-if="!events.length" class="text-xs text-gray-400 pl-1">当前元素还没有事件</div>
 
     <div class="space-y-3 pl-1">
       <div
-        v-for="eventItem in normalizedEvents"
-        :key="eventItem.id"
-        class="rounded-lg border border-gray-100 p-3 space-y-3 bg-gray-50"
+        v-for="(event, eventIndex) in events"
+        :key="`${node.id}-${eventIndex}-${event.id}`"
+        class="event-item rounded-lg border border-gray-100 p-3 space-y-3 bg-gray-50"
       >
         <div class="flex items-center gap-2">
-          <ar-select
-            class="flex-1"
-            size="small"
-            :model-value="eventItem.trigger"
-            :options="triggerOptions"
-            @change="(value) => commitEventChange(eventItem.id, 'trigger', value)"
-          />
+          <span class="flex-1 text-xs text-gray-600">{{ TRIGGER_LABELS[event.trigger] }}</span>
           <ar-switch
             size="small"
-            :model-value="eventItem.enabled"
-            @change="(value) => commitEventChange(eventItem.id, 'enabled', value)"
+            :model-value="event.enabled"
+            @change="(enabled) => updateEvent(eventIndex, { enabled: Boolean(enabled) })"
           />
-          <ar-button size="small" status="danger" @click="removeEvent(eventItem.id)"
-            >删除</ar-button
-          >
+          <ar-button size="small" status="danger" @click="removeEvent(eventIndex)">删除</ar-button>
         </div>
 
-        <ar-select
-          size="small"
-          multiple
-          allow-clear
-          placeholder="绑定动作"
-          :model-value="eventItem.actionIds"
-          :options="actionOptions"
-          @change="(value) => commitEventChange(eventItem.id, 'actionIds', value)"
+        <ActionStep
+          v-for="(step, index) in event.steps"
+          :key="`${index}-${step.id}`"
+          :step="step"
+          :index="index"
+          :count="event.steps.length"
+          :modal-options="modalOptions"
+          @change="(next) => updateSteps(eventIndex, replaceAt(event.steps, index, next))"
+          @move="(offset) => updateSteps(eventIndex, moveItem(event.steps, index, offset))"
+          @remove="updateSteps(eventIndex, removeAt(event.steps, index))"
         />
+        <div v-if="!event.steps.length" class="text-xs text-gray-400">还没有动作</div>
+
+        <ar-button
+          size="mini"
+          type="text"
+          @click="updateSteps(eventIndex, [...event.steps, createNodeAction()])"
+        >
+          添加动作
+        </ar-button>
       </div>
 
       <ar-button long size="small" type="outline" @click="addEvent">新增事件</ar-button>
@@ -42,88 +45,51 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
-import { cloneDeep } from 'lodash-es'
+import { storeToRefs } from 'pinia'
+import { TRIGGER_LABELS } from '@/core/actions/nodeEvents'
+import { isModalComponent } from '@/core/components/registry'
+import type { BoardNode, NodeAction, NodeEvent } from '@/core/types'
 import { useEditorStore } from '@/store/modules/useEditorStore'
-import { createDefaultNodeEvent } from '@/utils/runtimeEvents'
+import { createNodeAction, createNodeEvent, moveItem } from '@/utils/eventEditing'
+import ActionStep from './ActionStep.vue'
 
-const triggerOptions = [
-  { label: '点击', value: 'click' },
-  { label: '双击', value: 'dblclick' },
-  { label: '画面进入', value: 'screen-enter' },
-  { label: '画面离开', value: 'screen-leave' },
-]
-
-const props = defineProps({
-  node: {
-    type: Object,
-    default: null,
-  },
-})
+const props = defineProps<{ node: BoardNode }>()
 
 const nodesStore = useEditorStore()
+const { nodeList } = storeToRefs(nodesStore)
 
-const normalizedEvents = computed(() => {
-  if (!Array.isArray(props.node?.events)) {
-    return []
-  }
+const events = computed(() => props.node.events ?? [])
 
-  return props.node.events.map((eventItem, index) => ({
-    ...createDefaultNodeEvent(`event-${index + 1}`),
-    ...eventItem,
-    id: eventItem?.id || `event-${index + 1}`,
-    actionIds: Array.isArray(eventItem?.actionIds) ? eventItem.actionIds.filter(Boolean) : [],
-  }))
-})
+const flattenNodes = (nodes: BoardNode[]): BoardNode[] =>
+  nodes.flatMap((node) => [node, ...flattenNodes(node.children ?? [])])
 
-const actionOptions = computed(() => {
-  if (!Array.isArray(props.node?.actions)) {
-    return []
-  }
+const modalOptions = computed(() =>
+  flattenNodes(nodeList.value)
+    .filter((node) => isModalComponent(node.component))
+    .map((node) => ({
+      label: `${node.name || node.component} · ${node.id.slice(0, 8)}`,
+      value: node.id,
+    })),
+)
 
-  return props.node.actions
-    .filter((action) => action?.id)
-    .map((action) => ({
-      label: `${action.type || '动作'} · ${action.id}`,
-      value: action.id,
-    }))
-})
+// 编号来自导入的文件时可能重复，按位置修改。
+const replaceAt = <T,>(items: T[], index: number, next: T) =>
+  items.map((item, itemIndex) => (itemIndex === index ? next : item))
 
-const updateNodeEvents = (nextEvents, withHistory = false) => {
-  if (!props.node?.id) return
+const removeAt = <T,>(items: T[], index: number) =>
+  items.filter((_, itemIndex) => itemIndex !== index)
 
-  const updatePayload = {
-    events: nextEvents,
-  }
+const saveEvents = (next: NodeEvent[]) =>
+  nodesStore.updateNodeWithHistory(props.node.id, { events: next })
 
-  if (withHistory) {
-    nodesStore.updateNodeWithHistory(props.node.id, updatePayload)
-    return
-  }
+const updateEvent = (index: number, patch: Partial<NodeEvent>) =>
+  saveEvents(replaceAt(events.value, index, { ...events.value[index]!, ...patch }))
 
-  nodesStore.updateNode(props.node.id, updatePayload)
-}
+const updateSteps = (index: number, steps: NodeAction[]) => updateEvent(index, { steps })
 
-const commitEventChange = (eventId, field, value) => {
-  const nextEvents = cloneDeep(normalizedEvents.value)
-  const targetEvent = nextEvents.find((eventItem) => eventItem.id === eventId)
-  if (!targetEvent) return
+const addEvent = () => saveEvents([...events.value, createNodeEvent()])
 
-  targetEvent[field] = field === 'actionIds' ? (Array.isArray(value) ? value : []) : value
-  updateNodeEvents(nextEvents, true)
-}
-
-const addEvent = () => {
-  const nextEvents = cloneDeep(normalizedEvents.value)
-  nextEvents.push(createDefaultNodeEvent(`event-${nextEvents.length + 1}`))
-  updateNodeEvents(nextEvents, true)
-}
-
-const removeEvent = (eventId) => {
-  const nextEvents = cloneDeep(normalizedEvents.value).filter(
-    (eventItem) => eventItem.id !== eventId,
-  )
-  updateNodeEvents(nextEvents, true)
-}
+const removeEvent = (index: number) => saveEvents(removeAt(events.value, index))
 </script>

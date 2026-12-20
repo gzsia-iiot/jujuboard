@@ -32,6 +32,7 @@ const createContext = (canvas: { width: number; height: number }) => {
     createLinearGradient: () => gradient,
     createRadialGradient: () => gradient,
     createPattern: () => null,
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
   }
 
   return new Proxy(target, {

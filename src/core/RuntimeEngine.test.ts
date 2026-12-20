@@ -76,7 +76,7 @@ const createDocument = () =>
       {
         id: 'dom-1',
         name: '趋势图',
-        component: 'dom-echarts',
+        component: 'arc-numeric-input',
         x: 300,
         y: 0,
         properties: { visible: true },
@@ -129,7 +129,7 @@ test('RuntimeEngine applies canonical numeric, text and boolean conversion', (t)
   runtime.pushTelemetry({ temperature: null, running: 'false' })
   environment.flushAnimationFrames()
 
-  assert.equal(runtime.getNode('rect-1')?.width(), 0)
+  assert.equal(runtime.getNode('rect-1')?.width(), 120)
   assert.equal(runtime.getNode('text-1')?.getAttr('text'), '--')
   assert.equal(runtime.getNode('circle-1')?.getAttr('flowEnabled'), false)
 })
@@ -154,7 +154,7 @@ test('RuntimeEngine fits the design canvas into its container', (t) => {
   assert.deepEqual(viewports.at(-1), { x: 0, y: 0, scale: 1 })
 })
 
-test('RuntimeEngine resolves canonical events and cancels pending work on destroy', (t) => {
+test('RuntimeEngine runs click actions and cancels pending work on destroy', (t) => {
   const environment = installKonvaTestEnvironment()
   t.after(environment.restore)
   const action: NodeAction = {
@@ -168,10 +168,7 @@ test('RuntimeEngine resolves canonical events and cancels pending work on destro
     onActionTrigger: (nextAction, schema) => triggered.push({ action: nextAction, schema }),
   })
   const document = createDocument()
-  document.nodes[0].events = [
-    { id: 'event-click', trigger: 'click', enabled: true, actionIds: ['action-navigate'] },
-  ]
-  document.nodes[0].actions = [action]
+  document.nodes[0].events = [{ id: 'event', trigger: 'click', enabled: true, steps: [action] }]
   runtime.loadDocument(document)
 
   runtime.getNode('rect-1')?.fire('click')

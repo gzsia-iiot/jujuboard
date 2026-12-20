@@ -12,6 +12,10 @@
     @cancel="handleCancel"
   >
     <div class="variable-selector">
+      <div v-if="notice" class="variable-selector-notice" role="alert">
+        <span>{{ notice }}</span>
+        <ar-button v-if="canRetry" size="mini" @click="emit('retry')">重试</ar-button>
+      </div>
       <div class="variable-selector-description">
         从变量目录中选择要绑定的变量，共 {{ variables.length }} 条。
       </div>
@@ -49,7 +53,11 @@
           <code class="variable-id-cell">{{ record.id }}</code>
         </template>
         <template #empty>
-          <div class="variable-selector-empty">没有找到匹配变量，请尝试其他关键词。</div>
+          <div class="variable-selector-empty">{{
+              variables.length
+                ? '没有找到匹配变量，请尝试其他关键词。'
+                : '没有可选择的变量。可以关闭对话框，手动输入变量。'
+            }}</div>
         </template>
       </ar-table>
     </div>
@@ -63,8 +71,10 @@ import { filterVariables, mockVariables } from './variableCatalog'
 const props = defineProps({
   currentValue: { type: String, default: '' },
   variables: { type: Array, default: () => mockVariables },
+  notice: { type: String, default: '' },
+  canRetry: { type: Boolean, default: false },
 })
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'retry'])
 const visible = defineModel('visible', { default: false })
 const query = ref('')
 const selectedId = ref('')
@@ -108,6 +118,18 @@ const handleCancel = () => {
   margin-bottom: 12px;
   color: #64748b;
   font-size: 12px;
+}
+.variable-selector-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: #92400e;
+  background: #fef3c7;
+  font-size: 13px;
 }
 .variable-selector-search {
   margin-bottom: 10px;

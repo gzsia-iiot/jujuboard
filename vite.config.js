@@ -31,11 +31,24 @@ const arcoStyleLayer = () => ({
   },
 })
 
+// 局部更新会让新旧两份引擎状态同时存在，之后保存时可能用空画面覆盖原来的内容。
+const reloadOnCoreChange = () => ({
+  name: 'reload-on-core-change',
+  apply: 'serve',
+  hotUpdate({ file }) {
+    if (this.environment.name !== 'client') return
+    if (!/\/src\/(?:core|store)\//.test(file) || /\.test\./.test(file)) return
+    this.environment.hot.send({ type: 'full-reload' })
+    return []
+  },
+})
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     vue(),
     arcoStyleLayer(),
+    reloadOnCoreChange(),
     AutoImport({
       imports: ['vue', 'vue-router'],
     }),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import Konva from 'konva'
 
 import { createBoardDocument } from '../utils/boardDocuments.ts'
-import { registerNodeRenderer } from './Node.ts'
+import { registerComponent } from './components/registry.ts'
 import { RuntimeEngine } from './RuntimeEngine.ts'
 import { installKonvaTestEnvironment } from './testing/konvaTestEnvironment.ts'
 
@@ -17,16 +17,19 @@ test('range output deduplication skips renderer updates and still refreshes snap
   const environment = installKonvaTestEnvironment()
   t.after(environment.restore)
   let updateCount = 0
-  const unregister = registerNodeRenderer('test-range', {
-    create: (schema) => new Konva.Rect({
-      id: schema.id,
-      component: schema.component,
-      width: 100,
-      height: 60,
-      fill: schema.fill,
-    }),
-    update: () => {
-      updateCount += 1
+  const unregister = registerComponent({
+    component: 'test-range',
+    renderer: {
+      create: (schema) => new Konva.Rect({
+        id: schema.id,
+        component: schema.component,
+        width: 100,
+        height: 60,
+        fill: schema.fill,
+      }),
+      update: () => {
+        updateCount += 1
+      },
     },
   })
   t.after(unregister)

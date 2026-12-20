@@ -40,7 +40,7 @@
         <div class="space-y-3 pl-1">
           <div
             v-for="item in group.items"
-            :key="item.key"
+            :key="`${item.key}:${item.label}`"
             class="flex items-center justify-between group min-h-[28px]"
           >
             <label
@@ -66,7 +66,21 @@
         </div>
       </div>
 
-      <div v-if="hasContextVariables" class="space-y-3">
+      <div v-if="isDeviceSelected" class="space-y-3">
+        <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider">设备参数</h4>
+        <p v-if="selectedTemplate" class="text-xs text-gray-400">模板：{{ selectedTemplate.name }}</p>
+        <TemplateParamsForm
+          v-if="selectedTemplate"
+          :key="selectedNode.id"
+          :template="selectedTemplate"
+          :model-value="selectedNode.contextVars ?? {}"
+          :disabled="hasLockedSelection"
+          @change="updateDeviceParams"
+        />
+        <ar-alert v-else type="error">设备模板不存在或无法读取</ar-alert>
+      </div>
+
+      <div v-else-if="hasContextVariables" class="space-y-3">
         <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider">上下文变量</h4>
         <div
           v-for="(value, key) in selectedNode.contextVars"
@@ -74,8 +88,7 @@
           class="flex items-center justify-between gap-2"
         >
           <label class="text-sm text-gray-600 w-20 truncate">${{ key }}</label>
-          <ar-input
-            size="small"
+          <DraftInput
             :model-value="value"
             :disabled="hasLockedSelection"
             @change="(nextValue) => updateContextVariable(key, nextValue)"
@@ -85,7 +98,6 @@
 
       <BindingsPanel v-if="showBindingsPanel" :node="selectedNode" />
       <EventPanel v-if="showEventPanel" :node="selectedNode" />
-      <ActionPanel v-if="showActionPanel" :node="selectedNode" />
 
       <!-- 空状态提示 -->
       <div v-if="!hasSectionContent" class="text-center text-gray-400 py-8 text-xs">
@@ -98,8 +110,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { get, has, set } from 'lodash-es'
+import { get, set } from 'lodash-es'
 import { useEditorStore } from '@/store/modules/useEditorStore'
+import { useTemplateStore } from '@/store/modules/useTemplateStore'
+import { getDeviceTitle } from '@/core/templates/createTemplate'
+import { TEMPLATE_COMPONENT } from '@/core/templates/templateComponent'
+import { supportsEvents } from '@/utils/eventEditing'
 import {
   getNodeConfig,
   getMultiNodeConfig,
@@ -109,8 +125,11 @@ import {
 import { IconSettings, IconLayers, IconApps } from '@arco-design/web-vue/es/icon'
 
 // 导入编辑器组件
+import { buildBatchUpdates, buildUpdateObj } from './batchUpdates'
 import ColorEditor from './form-item/ColorEditor.vue'
 import ImageUploadEditor from './form-item/ImageUploadEditor.vue'
+import ScreenSelect from './form-item/ScreenSelect.vue'
+import DraftInput from './form-item/DraftInput.vue'
 // 使用 Arco Design 组件
 import { InputNumber, Input, Slider, Switch, Select } from '@arco-design/web-vue'
 import '@arco-design/web-vue/es/input-number/style/css.js'
@@ -119,10 +138,11 @@ import '@arco-design/web-vue/es/slider/style/css.js'
 import '@arco-design/web-vue/es/switch/style/css.js'
 import '@arco-design/web-vue/es/select/style/css.js'
 import BindingsPanel from './BindingsPanel.vue'
+import TemplateParamsForm from '../templates/TemplateParamsForm.vue'
 import EventPanel from './EventPanel.vue'
-import ActionPanel from './ActionPanel.vue'
 
 const nodesStore = useEditorStore()
+const templateStore = useTemplateStore()
 const selectionStore = nodesStore
 const settingsStore = nodesStore
 
@@ -171,15 +191,16 @@ const availableSections = computed(() => {
     return [{ key: 'basic', title: '基础' }]
   }
 
-  if (isBatchMode.value) {
+  if (isBatchMode.value || isDeviceSelected.value) {
     return [{ key: 'basic', title: '基础' }]
   }
 
   return [
     { key: 'basic', title: '基础' },
     { key: 'data', title: '数据' },
-    { key: 'event', title: '事件' },
-    { key: 'action', title: '动作' },
+    ...(selectedNode.value && supportsEvents(selectedNode.value.component)
+      ? [{ key: 'event', title: '事件' }]
+      : []),
   ]
 })
 
@@ -196,6 +217,21 @@ const hasContextVariables = computed(() => {
     Object.keys(selectedNode.value.contextVars).length > 0,
   )
 })
+
+const isDeviceSelected = computed(
+  () => !isBatchMode.value && selectedNode.value?.component === TEMPLATE_COMPONENT,
+)
+const selectedTemplate = computed(
+  () =>
+    templateStore.items.find(({ id }) => id === selectedNode.value?.templateId)?.template ?? null,
+)
+const updateDeviceParams = (contextVars) => {
+  const { id, name, contextVars: previous } = selectedNode.value
+  // 图层列表中的名称跟着标题变化，手动改过的不动。
+  const isAutomatic = name === getDeviceTitle(previous) || name === selectedTemplate.value.name
+  const title = getDeviceTitle(contextVars) || selectedTemplate.value.name
+  nodesStore.updateNodeWithHistory(id, { contextVars, ...(isAutomatic ? { name: title } : {}) })
+}
 
 const updateContextVariable = (key, value) => {
   if (!firstId.value || !selectedNode.value) return
@@ -311,30 +347,17 @@ const showEventPanel = computed(() => {
   return !isBatchMode.value && activeSection.value === 'event' && Boolean(selectedNode.value)
 })
 
-const showActionPanel = computed(() => {
-  return !isBatchMode.value && activeSection.value === 'action' && Boolean(selectedNode.value)
-})
-
 const hasSectionContent = computed(() => {
   return (
     visibleGroups.value.length > 0 ||
     showBindingsPanel.value ||
-    showEventPanel.value ||
-    showActionPanel.value
+    showEventPanel.value
   )
 })
 
 const sectionEmptyMessage = computed(() => {
   if (activeSection.value === 'data') {
     return '当前元素暂不支持数据配置'
-  }
-
-  if (activeSection.value === 'event') {
-    return '事件配置即将开放'
-  }
-
-  if (activeSection.value === 'action') {
-    return '动作配置即将开放'
   }
 
   return '暂无可用属性'
@@ -362,6 +385,7 @@ const getEditorComponent = (type) => {
     [EDITOR_TYPES.SWITCH]: Switch,
     [EDITOR_TYPES.SELECT]: Select,
     [EDITOR_TYPES.IMAGE]: ImageUploadEditor,
+    [EDITOR_TYPES.SCREEN]: ScreenSelect,
   }
   return map[type] || Input
 }
@@ -378,10 +402,10 @@ const getValue = (item) => {
   }
 
   if (isBatchMode.value) {
-    return getBatchValue(item.key)
+    return getBatchValue(item.key, item.defaultValue)
   }
 
-  return get(selectedNode.value, item.key)
+  return get(selectedNode.value, item.key, item.defaultValue)
 }
 
 // 更新值逻辑 (实时更新，不一定记历史)
@@ -402,7 +426,7 @@ const updateValue = (item, value) => {
   }
 
   if (isBatchMode.value) {
-    applyBatchUpdates(buildBatchUpdates(item.key, value), false)
+    applyBatchUpdates(getBatchUpdates(item, value), false)
     return
   }
 
@@ -420,7 +444,7 @@ const commitChange = (item, value) => {
   }
 
   if (isBatchMode.value) {
-    applyBatchUpdates(buildBatchUpdates(item.key, value), true)
+    applyBatchUpdates(getBatchUpdates(item, value), true)
     return
   }
 
@@ -446,80 +470,27 @@ const handleImageUpload = (item, payload) => {
   nodesStore.updateNodeWithHistory(firstId.value, imageUpdate)
 }
 
-// 构建更新对象 (支持 properties.visible 这种路径)
-const buildUpdateObj = (key, value) => {
-  const updateObj = {}
-  set(updateObj, key, value)
-  return updateObj
-}
-
-const getSharedValue = (nodes, key) => {
+const getSharedValue = (nodes, key, defaultValue) => {
   if (!nodes.length) return undefined
 
   const [firstNode, ...restNodes] = nodes
-  const firstValue = get(firstNode, key)
+  const firstValue = get(firstNode, key, defaultValue)
 
-  return restNodes.every((node) => get(node, key) === firstValue) ? firstValue : undefined
+  return restNodes.every((node) => get(node, key, defaultValue) === firstValue) ? firstValue : undefined
 }
 
-const canApplyBatchKeyToNode = (node, key) => {
-  if (!node) return false
-
-  if (
-    key === 'x' ||
-    key === 'y' ||
-    key === 'opacity' ||
-    key === 'locked' ||
-    key === 'properties.visible'
-  ) {
-    return true
-  }
-
-  return has(node, key)
-}
-
-const getBatchValue = (key) => {
+const getBatchValue = (key, defaultValue) => {
   if (!isBatchMode.value) return undefined
 
   if (key === 'x' || key === 'y') {
     return groupBounds.value?.[key]
   }
 
-  return getSharedValue(selectedNodes.value, key)
+  return getSharedValue(selectedNodes.value, key, defaultValue)
 }
 
-const buildBatchUpdates = (key, value) => {
-  if (!isBatchMode.value || !selectedNodes.value.length) {
-    return []
-  }
-
-  if ((key === 'x' || key === 'y') && groupBounds.value) {
-    const currentValue = groupBounds.value[key]
-    const nextValue = Number(value)
-    if (!Number.isFinite(nextValue)) {
-      return []
-    }
-
-    const delta = nextValue - currentValue
-    if (!delta) {
-      return []
-    }
-
-    return selectedNodes.value.map((node) => ({
-      id: node.id,
-      newProps: {
-        [key]: (Number(node[key]) || 0) + delta,
-      },
-    }))
-  }
-
-  return selectedNodes.value
-    .filter((node) => canApplyBatchKeyToNode(node, key))
-    .map((node) => ({
-      id: node.id,
-      newProps: buildUpdateObj(key, value),
-    }))
-}
+const getBatchUpdates = (item, value) =>
+  buildBatchUpdates(selectedNodes.value, item.key, value, groupBounds.value)
 
 const applyBatchUpdates = (updates, withHistory) => {
   if (!updates.length) {

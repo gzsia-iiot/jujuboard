@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import Konva from 'konva'
 
 import { createBoardDocument } from '../utils/boardDocuments.ts'
+import { registerComponent } from './components/registry.ts'
 import {
   createKonvaNode,
   destroyKonvaNode,
   normalizeKonvaNodeTransform,
-  registerNodeRenderer,
   updateKonvaNode,
 } from './Node.ts'
 import { installKonvaTestEnvironment } from './testing/konvaTestEnvironment.ts'
@@ -16,29 +16,32 @@ test('NodeRenderer registry shares create, update, transform and destroy behavio
   const environment = installKonvaTestEnvironment()
   t.after(environment.restore)
   const calls: string[] = []
-  const unregister = registerNodeRenderer('custom-test', {
-    create: (schema) => {
-      calls.push(`create:${schema.id}`)
-      return new Konva.Rect({
-        id: schema.id,
-        component: schema.component,
-        x: schema.x,
-        y: schema.y,
-        width: schema.width,
-        height: schema.height,
-      })
+  const unregister = registerComponent({
+    component: 'custom-test',
+    renderer: {
+      create: (schema) => {
+        calls.push(`create:${schema.id}`)
+        return new Konva.Rect({
+          id: schema.id,
+          component: schema.component,
+          x: schema.x,
+          y: schema.y,
+          width: schema.width,
+          height: schema.height,
+        })
+      },
+      update: (node, props) => {
+        calls.push(`update:${String(props.text)}`)
+        node.setAttr('customText', props.text)
+      },
+      normalizeTransform: (node) => ({
+        x: node.x(),
+        y: node.y(),
+        width: node.width() * node.scaleX(),
+        scaleX: 1,
+      }),
+      destroy: () => calls.push('destroy'),
     },
-    update: (node, props) => {
-      calls.push(`update:${String(props.text)}`)
-      node.setAttr('customText', props.text)
-    },
-    normalizeTransform: (node) => ({
-      x: node.x(),
-      y: node.y(),
-      width: node.width() * node.scaleX(),
-      scaleX: 1,
-    }),
-    destroy: () => calls.push('destroy'),
   })
   t.after(unregister)
   const document = createBoardDocument({

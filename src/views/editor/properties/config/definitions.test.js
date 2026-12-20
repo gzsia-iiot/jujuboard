@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getCanvasConfig, getMultiNodeConfig, getNodeConfig } from './definitions.js'
+import { getCanvasConfig, getGroupConfig, getMultiNodeConfig, getNodeConfig } from './definitions.js'
 
 test('getCanvasConfig marks all canvas groups as basic section', () => {
   const groups = getCanvasConfig()
@@ -18,7 +18,7 @@ test('getCanvasConfig exposes canvas background image settings', () => {
 })
 
 test('getNodeConfig returns basic groups only for non-bindable nodes', () => {
-  const groups = getNodeConfig({ component: 'konva-text' })
+  const groups = getNodeConfig({ component: 'arc-modal-iframe' })
 
   assert.ok(groups.length > 0)
   assert.ok(groups.every((group) => group.section === 'basic'))
@@ -68,7 +68,7 @@ test('getNodeConfig exposes custom image upload group', () => {
 })
 
 test('getMultiNodeConfig keeps only shared basic fields for mixed selections', () => {
-  const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'konva-text' }])
+  const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'arc-button' }])
 
   assert.deepEqual(
     groups.map((group) => ({
@@ -85,8 +85,12 @@ test('getMultiNodeConfig keeps only shared basic fields for mixed selections', (
         keys: ['opacity', 'properties.visible', 'locked'],
       },
       {
+        title: '尺寸',
+        keys: ['width', 'height'],
+      },
+      {
         title: '填充与描边',
-        keys: ['fill'],
+        keys: ['fill', 'stroke', 'strokeWidth', 'cornerRadius'],
       },
     ],
   )
@@ -105,10 +109,38 @@ test('getMultiNodeConfig keeps shared style fields when all selected nodes suppo
 })
 
 test('getMultiNodeConfig keeps locked as a shared status field', () => {
-  const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'konva-text' }])
+  const groups = getMultiNodeConfig([{ component: 'konva-rect' }, { component: 'arc-button' }])
 
   const basicGroup = groups.find((group) => group.title === '基础外观')
 
   assert.ok(basicGroup)
   assert.ok(basicGroup.items.some((item) => item.key === 'locked'))
+})
+
+test('iframe and modal pick a local screen from the list', () => {
+  for (const component of ['arc-iframe', 'arc-modal-iframe']) {
+    const getItem = (sourceKind) =>
+      getNodeConfig({ component, sourceKind })
+        .flatMap(({ items }) => items)
+        .find(({ key }) => key === 'screenId')
+    assert.deepEqual([getItem('screen').type, getItem('screen').nested], ['screen', true])
+    assert.equal(getItem('url'), undefined)
+  }
+})
+
+test('opacity is shown as fully opaque until it is changed', () => {
+  const configs = [getNodeConfig({ component: 'konva-rect' }), getGroupConfig()]
+  for (const groups of configs) {
+    const opacity = groups.flatMap(({ items }) => items).find(({ key }) => key === 'opacity')
+    assert.equal(opacity.defaultValue, 1)
+  }
+})
+
+test('every setting in a group can be told apart by its key and label', () => {
+  for (const component of ['arc-time', 'konva-rect', 'arc-text', 'arc-button', 'arc-status-light']) {
+    for (const { title, items } of getNodeConfig({ component })) {
+      const ids = items.map(({ key, label }) => `${key}:${label}`)
+      assert.equal(new Set(ids).size, ids.length, `${component} ${title}`)
+    }
+  }
 })

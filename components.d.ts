@@ -10,6 +10,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     ArAlert: typeof import('@arco-design/web-vue')['Alert']
     ArButton: typeof import('@arco-design/web-vue')['Button']
+    ArCheckbox: typeof import('@arco-design/web-vue')['Checkbox']
     ArCollapse: typeof import('@arco-design/web-vue')['Collapse']
     ArCollapseItem: typeof import('@arco-design/web-vue')['CollapseItem']
     ArDoption: typeof import('@arco-design/web-vue')['Doption']
@@ -29,6 +30,7 @@ declare module 'vue' {
     ArTable: typeof import('@arco-design/web-vue')['Table']
     ArTabPane: typeof import('@arco-design/web-vue')['TabPane']
     ArTabs: typeof import('@arco-design/web-vue')['Tabs']
+    ArTag: typeof import('@arco-design/web-vue')['Tag']
     ArText: typeof import('./src/components/ArText.vue')['default']
     ArTextarea: typeof import('@arco-design/web-vue')['Textarea']
     ArTooltip: typeof import('@arco-design/web-vue')['Tooltip']

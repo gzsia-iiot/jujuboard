@@ -1,3 +1,5 @@
+import { stringifyScreenParams } from '../core/actions/screenParams.ts'
+
 const DEFAULT_PREVIEW_ROUTE = 'preview'
 
 let customScreenResolver = null
@@ -38,13 +40,33 @@ const createResolverResult = ({
   error,
 })
 
-const buildPreviewUrl = (screenId, runtimeContext = {}, previewRoute = DEFAULT_PREVIEW_ROUTE) => {
+const isHttpUrl = (url) => {
+  try {
+    const base = typeof window !== 'undefined' ? window.location.href : 'http://localhost/'
+    return ['http:', 'https:'].includes(new URL(url, base).protocol)
+  } catch {
+    return false
+  }
+}
+
+const buildPreviewUrl = (
+  screenId,
+  params = {},
+  runtimeContext = {},
+  previewRoute = DEFAULT_PREVIEW_ROUTE,
+) => {
   const currentUrl = typeof window !== 'undefined' ? window.location.href : 'http://localhost/'
   const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
   const previewUrl = new URL(`${import.meta.env.BASE_URL}${previewRoute}`, `${baseUrl}/`)
   const visitedScreenIds = normalizeVisitedScreenIds(runtimeContext.visitedScreenIds)
 
   previewUrl.searchParams.set('screenId', screenId)
+
+  const paramsText = stringifyScreenParams(params)
+  if (paramsText) previewUrl.searchParams.set('params', paramsText)
+
+  // 仿真预览中打开的画面也必须是仿真，不能连到真实设备。
+  if (runtimeContext.simulate) previewUrl.searchParams.set('simulate', '1')
 
   if (visitedScreenIds.length) {
     previewUrl.searchParams.set('visitedScreens', visitedScreenIds.join(','))
@@ -57,6 +79,7 @@ const defaultScreenResolver = ({
   sourceKind,
   screenId,
   url,
+  params,
   runtimeContext,
   previewRoute,
 } = {}) => {
@@ -74,6 +97,13 @@ const defaultScreenResolver = ({
       })
     }
 
+    if (!isHttpUrl(nextUrl)) {
+      return createResolverResult({
+        sourceKind: nextSourceKind,
+        error: '仅支持 http 或 https 地址',
+      })
+    }
+
     return createResolverResult({
       sourceKind: nextSourceKind,
       src: nextUrl,
@@ -83,7 +113,7 @@ const defaultScreenResolver = ({
   if (!nextScreenId) {
     return createResolverResult({
       sourceKind: nextSourceKind,
-      error: '请填写画面标识',
+      error: '请选择画面',
     })
   }
 
@@ -100,6 +130,7 @@ const defaultScreenResolver = ({
     targetScreenId: nextScreenId,
     src: buildPreviewUrl(
       nextScreenId,
+      params,
       {
         ...runtimeContext,
         visitedScreenIds: [...visitedScreenIds, currentScreenId].filter(Boolean),

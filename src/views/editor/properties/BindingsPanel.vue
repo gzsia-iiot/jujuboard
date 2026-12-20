@@ -39,55 +39,18 @@
           @change="(value) => commitBindingChange(binding.id, 'mode', value)"
         />
 
-        <div v-if="(binding.mode || 'direct') !== 'expression'" class="flex items-center gap-2">
-          <div class="flex-1 min-w-0">
-            <ar-select
-              v-if="showRemoteTagSelector"
-              size="small"
-              allow-search
-              allow-clear
-              :loading="isTagCatalogLoading"
-              placeholder="选择 Tag"
-              :model-value="binding.tagId"
-              :options="getTagOptions(binding.tagId)"
-              @change="(value) => commitBindingChange(binding.id, 'tagId', value || '')"
-            />
-            <ar-input
-              v-else
-              size="small"
-              placeholder="Tag ID"
-              :model-value="binding.tagId"
-              @update:model-value="(value) => patchBinding(binding.id, { tagId: value })"
-              @change="(value) => commitBindingChange(binding.id, 'tagId', value)"
-            />
-          </div>
-          <ar-button size="small" type="outline" @click="openVariableSelector(binding)">
-            选择
-          </ar-button>
-        </div>
-
-        <div v-if="tagCatalogLoadError" class="text-xs text-amber-600 pl-1">
-          {{ tagCatalogLoadError }}，当前回退为手动输入。
+        <TagInput
+          v-if="(binding.mode || 'direct') !== 'expression'"
+          :model-value="binding.tagId"
+          @change="(value) => commitTag(binding.id, value)"
+        />
+        <div v-if="getTypeHint(binding)" class="text-xs text-amber-600">
+          {{ getTypeHint(binding) }}
         </div>
 
         <template v-if="(binding.mode || 'direct') === 'direct'">
-          <div class="grid grid-cols-2 gap-2">
-            <ar-input-number
-              size="small"
-              :min="0"
-              :max="20"
-              :precision="0"
-              placeholder="小数位数"
-              :model-value="binding.decimals"
-              @change="(value) => commitBindingChange(binding.id, 'decimals', value)"
-            />
-            <ar-input
-              size="small"
-              placeholder="格式，如 {val} kW"
-              :model-value="binding.format"
-              @update:model-value="(value) => patchBinding(binding.id, { format: value })"
-              @change="(value) => commitBindingChange(binding.id, 'format', value)"
-            />
+          <div v-if="isVisibility(binding)" class="text-xs text-gray-400">
+            值为真时显示，为假时隐藏。需要相反的效果时使用“枚举映射”
           </div>
         </template>
 
@@ -96,16 +59,27 @@
             <div
               v-for="(entry, index) in getMapEntries(binding.valueMap)"
               :key="index"
-              class="flex items-center gap-2"
+              class="flex items-center gap-x-2 gap-y-1"
+              :class="{ 'flex-wrap': isWideValue(binding) }"
             >
-              <ar-input
-                size="small"
+              <DraftInput
+                class="flex-1"
                 placeholder="原始值"
                 :model-value="entry[0]"
                 @change="(value) => updateMapEntry(binding, index, 'key', value)"
               />
-              <ar-input
+              <ar-select
+                v-if="isVisibility(binding)"
                 size="small"
+                :model-value="toVisibility(entry[1])"
+                :options="visibilityOptions"
+                @change="(value) => updateMapEntry(binding, index, 'value', value)"
+              />
+              <BindingValueInput
+                v-else
+                class="flex-1"
+                :class="{ 'order-last basis-full': isWideValue(binding) }"
+                :kind="getValueKind(binding)"
                 placeholder="输出值"
                 :model-value="stringifyFallback(entry[1])"
                 @change="(value) => updateMapEntry(binding, index, 'value', value)"
@@ -125,7 +99,10 @@
             <div
               v-for="(range, index) in binding.ranges || []"
               :key="index"
-              class="grid grid-cols-[1fr_1fr_1.2fr_auto] gap-2"
+              class="grid gap-x-2 gap-y-1"
+              :class="
+                isWideValue(binding) ? 'grid-cols-[1fr_1fr_auto]' : 'grid-cols-[1fr_1fr_1.2fr_auto]'
+              "
             >
               <ar-input-number
                 size="small"
@@ -139,8 +116,17 @@
                 :model-value="range.max"
                 @change="(value) => updateRange(binding, index, 'max', value)"
               />
-              <ar-input
+              <ar-select
+                v-if="isVisibility(binding)"
                 size="small"
+                :model-value="toVisibility(range.value)"
+                :options="visibilityOptions"
+                @change="(value) => updateRange(binding, index, 'value', value)"
+              />
+              <BindingValueInput
+                v-else
+                :class="{ 'order-last col-span-3': isWideValue(binding) }"
+                :kind="getValueKind(binding)"
                 placeholder="输出值"
                 :model-value="stringifyFallback(range.value)"
                 @change="(value) => updateRange(binding, index, 'value', value)"
@@ -158,17 +144,70 @@
         <template v-else>
           <ar-textarea
             :auto-size="{ minRows: 3, maxRows: 6 }"
-            placeholder="例：${pump_01.voltage} * ${pump_01.current} / 1000"
+            :placeholder="
+              isVisibility(binding)
+                ? '例：${tank_01.level} > 80'
+                : '例：${pump_01.voltage} * ${pump_01.current} / 1000'
+            "
             :model-value="binding.expression"
             @update:model-value="(value) => patchBinding(binding.id, { expression: value })"
             @change="(value) => commitBindingChange(binding.id, 'expression', value)"
           />
+          <div v-if="getExpressionError(binding)" class="text-xs text-red-600">
+            {{ getExpressionError(binding) }}
+          </div>
+          <div class="text-xs text-gray-400">
+            可以使用“条件 ? 值1 : 值2”，以及 round(值, 小数位数)、abs、min、max
+          </div>
           <div class="text-xs text-gray-400">
             依赖：{{ getCompiled(binding).deps.join('、') || '暂未识别' }}
           </div>
+          <div v-if="getUnlistedDeps(binding).length" class="text-xs text-amber-600">
+            变量列表中没有：{{ getUnlistedDeps(binding).join('、') }}，请检查是否写错
+          </div>
         </template>
 
+        <div v-if="isVariableValue(node, binding)" class="text-xs text-gray-400">
+          名称、单位和小数位数在「基础」页签的「显示内容」中设置
+        </div>
+        <div v-else-if="isFormattable(binding)" class="grid grid-cols-2 gap-2">
+          <ar-input-number
+            size="small"
+            :min="0"
+            :max="20"
+            :precision="0"
+            placeholder="小数位数"
+            :model-value="binding.decimals"
+            @change="(value) => commitBindingChange(binding.id, 'decimals', value)"
+          />
+          <ar-input
+            size="small"
+            placeholder="格式，如 {val} kW"
+            :model-value="binding.format"
+            @update:model-value="(value) => patchBinding(binding.id, { format: value })"
+            @change="(value) => commitBindingChange(binding.id, 'format', value)"
+          />
+        </div>
+
+        <div v-if="isVisibility(binding)" class="flex items-center gap-2">
+          <span class="text-xs text-gray-500 shrink-0">没有匹配或有效数据时</span>
+          <ar-select
+            class="flex-1"
+            size="small"
+            :model-value="toVisibility(binding.fallbackValue)"
+            :options="visibilityOptions"
+            @change="(value) => commitBindingChange(binding.id, 'fallbackValue', value)"
+          />
+        </div>
+        <BindingValueInput
+          v-else-if="isWideValue(binding)"
+          :kind="getValueKind(binding)"
+          placeholder="空值回退"
+          :model-value="stringifyFallback(binding.fallbackValue)"
+          @change="(value) => commitBindingChange(binding.id, 'fallbackValue', value)"
+        />
         <ar-input
+          v-else
           size="small"
           placeholder="空值回退"
           :model-value="stringifyFallback(binding.fallbackValue)"
@@ -192,9 +231,6 @@
                 @update:model-value="(value) => setSandboxValue(binding.id, tagId, value)"
               />
             </div>
-            <div v-if="getCompiled(binding).error" class="text-xs text-red-600">
-              {{ getCompiled(binding).error }}
-            </div>
             <div class="text-xs">
               输出：<code class="binding-sandbox-output">{{ getSandboxOutput(binding) }}</code>
             </div>
@@ -212,25 +248,27 @@
         新增绑定
       </ar-button>
     </div>
-
-    <VariableSelectorDialog
-      v-model:visible="variableSelectorVisible"
-      :current-value="activeBinding?.tagId || ''"
-      :variables="variables"
-      @select="handleVariableSelect"
-    />
   </div>
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive } from 'vue'
 import { cloneDeep } from 'lodash-es'
-import { useVariableCatalog } from '@/variables/useVariableCatalog'
 import { useEditorStore } from '@/store/modules/useEditorStore'
-import { getBindablePropsForComponent } from '@/elements/builtInElements'
+import { getBindableProps } from '@/core/components/registry'
+import { changeNodeBindingTag, getBindingTypeHint, getValueKind } from '@/utils/bindingEditing'
 import { normalizeDataBindings } from '@/utils/propertyBindings'
-import VariableSelectorDialog from '@/variables/VariableSelectorDialog.vue'
-import { compileBinding } from '@/core/bindings/BindingCompiler'
+import { useVariableCatalog } from '@/variables/useVariableCatalog'
+import {
+  VISIBLE_PROPERTY,
+  compileBinding,
+  isFormattable,
+  resolveVisibility,
+} from '@/core/bindings/BindingCompiler'
+import { isVariableValue, withNodeDisplay } from '@/core/bindings/variableDisplay'
+import BindingValueInput from './form-item/BindingValueInput.vue'
+import DraftInput from './form-item/DraftInput.vue'
+import TagInput from './form-item/TagInput.vue'
 
 const props = defineProps({
   node: {
@@ -247,25 +285,18 @@ const modeOptions = [
   { label: '公式表达式', value: 'expression' },
 ]
 const sandboxValues = reactive({})
-const {
-  tagOptions,
-  isLoading: isTagCatalogLoading,
-  loadError: tagCatalogLoadError,
-  ensureLoaded,
-  variables,
-} = useVariableCatalog()
 
-void ensureLoaded()
+const visibilityOptions = [
+  { label: '显示', value: true },
+  { label: '隐藏', value: false },
+]
+const isVisibility = ({ property }) => property === VISIBLE_PROPERTY
+/** 颜色和图片的控件较宽，输出值单独占一行。 */
+const isWideValue = (binding) => getValueKind(binding) !== 'text'
+/** 选择框显示的值与运行时的判断一致。 */
+const toVisibility = (value) => resolveVisibility(value, undefined)
 
-const bindableProps = computed(() => {
-  if (!props.node) return []
-
-  if (Array.isArray(props.node.bindableProps) && props.node.bindableProps.length) {
-    return props.node.bindableProps
-  }
-
-  return getBindablePropsForComponent(props.node.component)
-})
+const bindableProps = computed(() => (props.node ? getBindableProps(props.node) : []))
 
 const bindablePropKeys = computed(() => new Set(bindableProps.value.map((item) => item.key)))
 
@@ -282,16 +313,14 @@ const normalizedBindings = computed(() => {
 const compiledBindings = computed(() => {
   return new Map(normalizedBindings.value.map((binding) => [
     binding.id,
-    compileBinding(binding.id, binding),
+    compileBinding(binding.id, withNodeDisplay(props.node, binding)),
   ]))
 })
 const getCompiled = (binding) => compiledBindings.value.get(binding.id)
 
-const variableSelectorVisible = ref(false)
-const activeBindingId = ref('')
-const activeBinding = computed(() =>
-  normalizedBindings.value.find((binding) => binding.id === activeBindingId.value),
-)
+// 刚切换到公式、还没有填写时不显示错误。
+const getExpressionError = (binding) =>
+  binding.expression?.trim() ? getCompiled(binding).error : ''
 
 const usedProperties = computed(
   () => new Set(normalizedBindings.value.map((binding) => binding.property)),
@@ -301,14 +330,13 @@ const availableProps = computed(() => {
   return bindableProps.value.filter((item) => !usedProperties.value.has(item.key))
 })
 
+const getDefaultFallback = (property) =>
+  bindableProps.value.find((item) => item.key === property)?.fallbackValue ?? ''
+
 const stringifyFallback = (value) => {
   if (value == null) return ''
   return String(value)
 }
-
-const showRemoteTagSelector = computed(() => {
-  return isTagCatalogLoading.value || tagOptions.value.length > 0
-})
 
 const updateNodeBindings = (nextBindings, withHistory = false) => {
   if (!props.node?.id) return
@@ -334,22 +362,44 @@ const patchBinding = (bindingId, patch) => {
   updateNodeBindings(nextBindings)
 }
 
+const { ensureLoaded, selectableVariables, getUnlistedTagIds } = useVariableCatalog()
+// 只有公式时不会显示变量输入框，需要在这里读取列表。
+void ensureLoaded()
+const getUnlistedDeps = (binding) => getUnlistedTagIds(getCompiled(binding).deps)
+const findVariable = (tagId) => selectableVariables.value.find(({ id }) => id === tagId)
+const getTypeHint = (binding) => getBindingTypeHint(binding, findVariable(binding.tagId))
+
+const commitTag = (bindingId, tagId) => {
+  if (!props.node?.id) return
+  nodesStore.updateNodeWithHistory(
+    props.node.id,
+    changeNodeBindingTag(props.node, normalizedBindings.value, bindingId, tagId, findVariable),
+  )
+}
+
 const commitBindingChange = (bindingId, field, value) => {
   const nextBindings = cloneDeep(normalizedBindings.value)
   const targetBinding = nextBindings.find((binding) => binding.id === bindingId)
   if (!targetBinding) return
 
+  const previousProperty = targetBinding.property
   targetBinding[field] = value
 
   if (field === 'mode') {
+    // 只有颜色属性才预填颜色，文本和图片地址留空由用户填写。
+    const isColor = targetBinding.valueType === 'color'
     if (value === 'map' && !targetBinding.valueMap) {
-      targetBinding.valueMap = { '0': '#64748b', '1': '#22c55e' }
+      if (isVisibility(targetBinding)) targetBinding.valueMap = { '0': true, '1': false }
+      else if (isColor) targetBinding.valueMap = { '0': '#64748b', '1': '#22c55e' }
+      else targetBinding.valueMap = { '0': '', '1': '' }
     }
     if (value === 'range' && !targetBinding.ranges) {
-      targetBinding.ranges = [
-        { max: 60, value: '#22c55e' },
-        { min: 60, value: '#ef4444' },
-      ]
+      const [low, high] = isVisibility(targetBinding)
+        ? [false, true]
+        : isColor
+          ? ['#22c55e', '#ef4444']
+          : ['', '']
+      targetBinding.ranges = [{ max: 60, value: low }, { min: 60, value: high }]
     }
     if (value === 'expression' && targetBinding.expression === undefined) {
       targetBinding.expression = targetBinding.tagId ? `\${${targetBinding.tagId}}` : ''
@@ -359,23 +409,25 @@ const commitBindingChange = (bindingId, field, value) => {
   if (field === 'property') {
     const bindingMeta = bindableProps.value.find((item) => item.key === value)
     targetBinding.valueType = bindingMeta?.valueType || 'text'
+    // 原属性的输出（例如颜色）不能当作显示或隐藏，反之也一样。
+    if (value === VISIBLE_PROPERTY || previousProperty === VISIBLE_PROPERTY) {
+      targetBinding.mode = 'direct'
+      delete targetBinding.valueMap
+      delete targetBinding.ranges
+      delete targetBinding.decimals
+      delete targetBinding.format
+      targetBinding.fallbackValue = getDefaultFallback(value)
+    }
+    // 回退值仍是原属性的默认值时，换成新属性的默认值。
+    if ((targetBinding.fallbackValue ?? '') === getDefaultFallback(previousProperty)) {
+      targetBinding.fallbackValue = getDefaultFallback(value)
+    }
     if (!targetBinding.id || targetBinding.id.startsWith('binding-')) {
       targetBinding.id = `binding-${String(value).replaceAll('.', '-')}`
     }
   }
 
   updateNodeBindings(nextBindings, true)
-}
-
-const openVariableSelector = (binding) => {
-  activeBindingId.value = binding.id
-  variableSelectorVisible.value = true
-}
-
-const handleVariableSelect = (variable) => {
-  if (!activeBindingId.value) return
-  commitBindingChange(activeBindingId.value, 'tagId', variable.id)
-  activeBindingId.value = ''
 }
 
 const getPropertyOptions = (currentProperty = '') => {
@@ -385,19 +437,6 @@ const getPropertyOptions = (currentProperty = '') => {
       label: item.label,
       value: item.key,
     }))
-}
-
-const getTagOptions = (currentTagId = '') => {
-  const options = [...tagOptions.value]
-
-  if (currentTagId && !options.some((item) => item.value === currentTagId)) {
-    options.unshift({
-      label: currentTagId,
-      value: currentTagId,
-    })
-  }
-
-  return options
 }
 
 const addBinding = () => {
@@ -410,7 +449,7 @@ const addBinding = () => {
     property: firstAvailableProp.key,
     mode: 'direct',
     tagId: '',
-    fallbackValue: '',
+    fallbackValue: getDefaultFallback(firstAvailableProp.key),
     enabled: true,
     valueType: firstAvailableProp.valueType || 'text',
   })
@@ -424,7 +463,7 @@ const addMapEntry = (binding) => {
   let index = Object.keys(valueMap).length
   let key = `value${index}`
   while (key in valueMap) key = `value${++index}`
-  valueMap[key] = ''
+  valueMap[key] = isVisibility(binding) ? true : ''
   commitBindingChange(binding.id, 'valueMap', valueMap)
 }
 
@@ -442,7 +481,11 @@ const removeMapEntry = (binding, index) => {
 }
 
 const addRange = (binding) => {
-  const ranges = [...(binding.ranges ?? []), { min: 0, max: 100, value: '#22c55e' }]
+  const ranges = [...(binding.ranges ?? []), {
+    min: 0,
+    max: 100,
+    value: isVisibility(binding) ? true : binding.valueType === 'color' ? '#22c55e' : '',
+  }]
   commitBindingChange(binding.id, 'ranges', ranges)
 }
 
@@ -491,6 +534,9 @@ const getSandboxOutput = (binding) => {
       (tagId) => normalizeSandboxValue(getSandboxValue(binding.id, tagId)),
       binding.fallbackValue,
     )
+    if (isVisibility(binding)) {
+      return resolveVisibility(output, binding.fallbackValue) ? '显示' : '隐藏'
+    }
     if (output === undefined) return '--'
     return typeof output === 'string' ? output : JSON.stringify(output)
   } catch {

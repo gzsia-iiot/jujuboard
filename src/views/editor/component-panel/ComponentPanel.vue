@@ -15,6 +15,9 @@
       expand-icon-position="right"
       destroy-on-hide
     >
+      <ar-collapse-item key="模板库" :header="`模板库 (${templateStore.items.length})`">
+        <TemplateLibrary :query="searchQuery" />
+      </ar-collapse-item>
       <ar-collapse-item
         v-for="(items, categoryName) in categoryElements"
         :key="categoryName"
@@ -30,7 +33,7 @@
             @dragend="handleDragEnd"
             :title="element.name"
           >
-            <img v-if="element.url" :src="element.url" class="w-7 h-7 object-contain" />
+            <img v-if="element.icon" :src="element.icon" class="w-7 h-7 object-contain" />
             <div v-else class="shape-preview" :class="getPreviewClass(element)"></div>
             <span class="text-xs text-gray-600 mt-1 text-center w-full truncate">{{
               element.name
@@ -46,12 +49,15 @@
 import { ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useEditorElementsStore } from '@/store/modules/useEditorElements'
+import { useTemplateStore } from '@/store/modules/useTemplateStore'
+import TemplateLibrary from '../templates/TemplateLibrary.vue'
 
 const elementsStore = useEditorElementsStore()
+const templateStore = useTemplateStore()
 const { elementsCategoryFilterMap: categoryElements, searchQuery } = storeToRefs(elementsStore)
 const { searchElements } = elementsStore
 
-const activeCategoryKeys = ref(['基础图形', '连接线', 'SVG 元件', '数据组件'])
+const activeCategoryKeys = ref(['模板库', '基础图形', '连接线', 'SVG 元件', '数据组件', '动态设备'])
 
 const getPreviewClass = (element) => {
   return element.previewType ? `shape-preview-${element.previewType}` : 'shape-preview-default'
@@ -89,118 +95,6 @@ const handleDragEnd = (event) => {
   width: 36px;
   height: 36px;
   border: 2px solid rgba(30, 41, 59, 0.8);
-}
-
-.shape-preview-rect {
-  width: 36px;
-  height: 24px;
-  border-radius: 8px;
-}
-
-.shape-preview-square {
-  border-radius: 8px;
-  /* background: linear-gradient(135deg, #2dd4bf, #0f766e); */
-  border-color: rgba(15, 118, 110, 0.85);
-}
-
-.shape-preview-circle {
-  border-radius: 999px;
-  background: linear-gradient(135deg, #f87171, #dc2626);
-  border-color: rgba(127, 29, 29, 0.85);
-}
-
-.shape-preview-star {
-  clip-path: polygon(
-    50% 0%,
-    61% 35%,
-    98% 35%,
-    68% 57%,
-    79% 91%,
-    50% 70%,
-    21% 91%,
-    32% 57%,
-    2% 35%,
-    39% 35%
-  );
-  background: linear-gradient(135deg, #fbbf24, #d97706);
-  border: none;
-}
-
-.shape-preview-line {
-  width: 36px;
-  height: 0;
-  border: none;
-  border-top: 4px solid #0f172a;
-  background: transparent;
-}
-
-.shape-preview-arrow {
-  width: 36px;
-  height: 0;
-  border: none;
-  background: transparent;
-  position: relative;
-}
-
-.shape-preview-arrow::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: -2px;
-  width: 26px;
-  border-top: 4px solid #0f766e;
-}
-
-.shape-preview-arrow::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  top: -7px;
-  width: 0;
-  height: 0;
-  border-top: 7px solid transparent;
-  border-bottom: 7px solid transparent;
-  border-left: 12px solid #0f766e;
-}
-
-.shape-preview-polyline {
-  width: 36px;
-  height: 28px;
-  border: none;
-  background:
-    linear-gradient(135deg, transparent 47%, #7c3aed 47%, #7c3aed 57%, transparent 57%),
-    linear-gradient(135deg, transparent 62%, #7c3aed 62%, #7c3aed 72%, transparent 72%),
-    linear-gradient(90deg, #7c3aed 0 40%, transparent 40% 100%);
-  background-repeat: no-repeat;
-  background-size:
-    18px 12px,
-    18px 18px,
-    16px 4px;
-  background-position:
-    left top 10px,
-    right bottom 2px,
-    left center;
-}
-
-.shape-preview-pipeline {
-  width: 36px;
-  height: 0;
-  border: none;
-  border-top: 4px solid #64748b;
-  background: transparent;
-  position: relative;
-}
-
-.shape-preview-pipeline::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  top: -7px;
-  width: 0;
-  height: 0;
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
-  border-left: 10px solid #64748b;
 }
 
 .shape-preview-default {

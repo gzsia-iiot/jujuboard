@@ -13,23 +13,24 @@ pnpm dev
 
 开发服务器默认使用 `http://localhost:5555`。
 
-| 命令                | 用途                                                               |
-| ------------------- | ------------------------------------------------------------------ |
-| `pnpm dev`          | 启动开发服务器                                                     |
-| `pnpm typecheck`    | 使用 `vue-tsc` 执行类型检查                                        |
-| `pnpm test`         | 用 Node.js 内置测试运行器执行 `src/` 下的 `.test.js` 和 `.test.ts` |
-| `pnpm build`        | 先检查类型，再构建到 `dist/`                                       |
-| `pnpm preview`      | 本地预览 `dist/`，请先执行 `pnpm build`                            |
-| `pnpm format`       | 使用 Prettier 格式化 `src/`                                        |
-| `pnpm gen-elements` | 扫描 `public/elements/` 并生成 `public/elements-manifest.json`     |
+| 命令 | 用途 |
+| --- | --- |
+| `pnpm dev` | 启动开发服务器 |
+| `pnpm typecheck` | 使用 `vue-tsc` 执行类型检查 |
+| `pnpm test` | 用 Node.js 内置测试运行器执行 `src/` 下的 `.test.js` 和 `.test.ts` |
+| `pnpm build` | 先检查类型，再构建到 `dist/` |
+| `pnpm preview` | 本地预览 `dist/`，请先执行 `pnpm build` |
+| `pnpm format` | 使用 Prettier 格式化 `src/` |
+| `pnpm gen-elements` | 扫描 `public/elements/` 并生成 `public/elements-manifest.json` |
 
 编辑器的素材面板读取 `src/assets/elements-manifest.json`。更新内置素材目录时，需要同步这份清单。
 
 ## 编辑、保存和预览
 
-1. 打开 `/`，从左侧素材面板拖入图元，在右侧修改属性、绑定数据并配置事件和动作。画布支持缩放、平移、框选、吸附和标尺。节点支持分组、锁定、图层排序、对齐和分布。
-2. 通过「文件 → 导出」下载完整的 `BoardDocument` JSON。通过「文件 → 导入」加载文档会替换当前编辑内容。编辑器会按 `meta.screenId` 将画面保存到当前浏览器的 `localStorage`，也可以用 `Ctrl/Cmd + S` 手动保存。
-3. 点击「预览」会先保存当前画面，再在新标签页打开 `/preview?screenId=<画面标识>`。同源页面可以通过该标识读取本地画面。也可以使用 `/preview?documentUrl=<编码后的 JSON 地址>` 加载远程文档。两个参数同时提供时优先使用 `screenId`，本地查找失败会显示错误。
+1. 打开 `/`，从左侧素材面板拖入图元，在“图层”页签中查找图元、切换显示和锁定、拖动调整上下顺序，在右侧修改属性、绑定数据并配置事件和动作。画布支持缩放、平移、框选、吸附和标尺。单独选中直线、箭头、管道或电线后，拖动圆形控制点调整端点和拐点，双击线条添加拐点，双击拐点将其删除；靠近相邻点的水平或垂直位置时自动对齐，按住 `Shift` 时保持水平或垂直。把两端拖到设备接口附近会自动吸附并连接，连接后端点显示为绿色；移动、缩放或旋转设备时线条跟着走，锁定的线条也会跟随。端点也可以接到另一根管道的任意位置，电线可以接到另一根电线上并自动显示圆点；主管移动或变形时，支管按原来在主管上的比例位置跟随。管道和电线不能互相连接。把端点拖开、单独移动线条或删除设备都会断开连接。新建的管道和电线默认「自动走直角」：根据两端位置自动生成水平和垂直的线段，并绕开两端相连的设备，不避让其他图元；手动添加、拖动或删除拐点后自动关闭，重新打开会按两端位置重新走线。动态设备使用各自的接口，矩形、圆形和图片使用四条边的中点。预览中通过变量移动设备时，线条不跟随。节点支持分组、锁定、图层排序、对齐和分布。
+2. 通过「文件 → 导出」下载完整的 `BoardDocument` JSON。通过「文件 → 导入」加载文档，本地已有相同标识的画面时，可以选择替换、导入为新画面或取消，已有画面是空白的则不询问；替换的内容点击「保存」后才生效。修改先自动存为草稿，只有当前浏览器能看到；点击「保存」或按 `Ctrl/Cmd + S` 后才更新画面。配置了 `VITE_SCREENS_URL` 时保存到后端，否则只保存在当前浏览器的 `localStorage` 中。再次打开时恢复草稿，可以放弃。保存时如果画面已被修改，可以另存为新画面、使用已保存的内容或覆盖。画面标识在新建时填写，不填则自动生成，创建后不能修改；需要换标识时用「文件 → 另存为新画面」。点击顶部的画面名称可以打开画面列表，切换、新建或删除画面，其他画面还在使用时会列出来并再次确认；也可以用 `/?screenId=<画面标识>` 直接打开，不带参数时打开列表中第一个能打开的画面，没有画面时提示新建。画面读取失败时显示原因和「重试」，不会进入空白画面；切换时失败则留在原画面。
+3. 点击「预览」在新标签页打开 `/preview?screenId=<画面标识>`，有未保存的修改时加上 `draft=1` 显示草稿；跳转、弹窗和 Iframe 中的画面仍显示已保存的内容。草稿预览中的命令同样会发送到真实设备。也可以使用 `/preview?documentUrl=<编码后的 JSON 地址>` 加载远程文档。两个参数同时提供时优先使用 `screenId`，读取失败时显示原因和「重试」，断网或服务器出错时每 10 秒自动重试。
+4. 点击「仿真预览」会在网址中加上 `simulate=1`，由浏览器产生模拟数据，不连接数据源，命令也不会发到真实设备。写入的值在当前标签页内保持不变，重新点击「仿真预览」后恢复。没有配置数据源时不会自动改用仿真。
 
 工具栏和快捷键共用 `EditorEngine` 的撤销、重做历史。`Ctrl/Cmd + Z` 撤销，`Ctrl/Cmd + Shift + Z` 或 `Ctrl/Cmd + Y` 重做。
 
@@ -39,52 +40,99 @@ pnpm dev
 
 ## 数据绑定
 
-选中单个节点，在「数据」页签中为目标属性添加绑定规则。变量选择器优先显示远程 Tag 目录，目录为空时显示内置示例变量。展开规则下的「在线测试」可以输入模拟值并查看计算结果。画面的实时值由预览页接入。
+选中单个节点，在「数据」页签中为目标属性添加绑定规则。变量选择器优先显示远程 Tag 目录，没有配置目录地址时，选择框中显示内置示例变量，只能用于仿真预览；配置了地址但加载失败或目录为空时，不显示示例变量，可以点击「重试」或手动输入。变量图元的「名称」「单位」和「小数位数」在「基础」页签中设置，选择变量后自动填入目录中的内容；文本选择变量后，单位和小数位数自动填入绑定规则。自己填写的内容不会被覆盖；变量类型与属性不合适，或者变量不在目录中时会提示，不会禁止；含 `${$dev}` 等参数的变量不检查。「编辑」菜单中的「检查画面」会列出当前画面中绑定和发送命令的全部问题，点击可选中对应的图元；停用的绑定、事件和动作不检查。展开规则下的「在线测试」可以输入模拟值并查看计算结果。画面的实时值由预览页接入。变量图元和文本可以绑定内容和颜色，例如用「区间映射」让越限的数值变红，没有匹配的区间时，变量图元使用原来的颜色；变量图元放不下时会先缩小字号，再省略名称，仍放不下就显示 `###`，不会只显示数字的一部分；数值为文字或没有数据时不显示单位；开关量（`true` / `false`）显示为「开」「关」，可以改成「运行」「停止」等文字，用 `0` 和 `1` 表示的开关量要用「枚举映射」；编辑器中没有实时值，没有填写名称的图元显示变量编号，没有绑定的显示「未绑定」；数据异常时数值位置不变，下方有空余时显示原因，否则在右上角显示角标（`×` 离线或无数据，`!` 坏质量或无效值，`?` 质量不确定）；图片可以绑定地址；用「枚举映射」把状态值映射到不同文字或图片；颜色可以用颜色选择器，图片可以选择本地文件，也可以直接填写地址。本地图片保存在画面中，会增大画面文件。数据离线、坏质量或无数据时，文本会变色并在高度足够时注明原因，图片、矩形、圆形和五角星显示虚线框，线条变为虚线，管道的流动段变色；图片加载失败时显示占位图。数据异常的颜色在所有图元中统一，不能单独设置：灰色为离线或无数据，紫色为坏质量或无效值，琥珀色为质量不确定；红色只用于命令失败，以及由你设置的超限和故障颜色。文字按背景深浅自动选择颜色；背景透明时按图元的文字颜色判断，因此深色画面上请使用浅色文字。颜色在 `src/elements/statusColors.ts` 中定义。
 
-| 模式                    | 用法                                                                                                              |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 直接绑定 `direct`       | 读取单个 Tag，支持小数位数和 `{val}` 格式字符串，例如 `{val} kW`                                                  |
-| 值映射 `map`            | 将离散值映射到节点属性，例如用 `true` 和 `false` 映射不同颜色                                                     |
-| 区间映射 `range`        | 取第一个匹配区间的输出。最小值包含在区间内，最大值排除在区间外，两端均可留空                                      |
-| 公式表达式 `expression` | 用 `${tagId}` 引用一个或多个 Tag，支持算术、比较和逻辑运算，例如 `${pump_01.voltage} * ${pump_01.current} / 1000` |
+| 模式 | 用法 |
+| --- | --- |
+| 直接绑定 `direct` | 读取单个 Tag，支持小数位数和 `{val}` 格式字符串，例如 `{val} kW`；「空值回退」原样显示，不带单位。开关、颜色、位置和尺寸等属性，以及变量图元的变量值没有这两项设置 |
+| 值映射 `map` | 将离散值映射到节点属性，例如用 `0` 和 `1` 映射不同颜色。先按原样匹配，匹配不到时把 `true`、`1`、`on` 视为相同，`false`、`0`、`off` 视为相同 |
+| 区间映射 `range` | 取第一个匹配区间的输出。最小值包含在区间内，最大值排除在区间外，两端均可留空 |
+| 公式表达式 `expression` | 用 `${tagId}` 引用一个或多个 Tag，支持算术、比较、逻辑运算和 `条件 ? 值1 : 值2`，以及函数 `round(值, 小数位数)`、`abs`、`min`、`max`。例如 `${pump_01.voltage} * ${pump_01.current} / 1000`、`${tank.level} > 80 ? '高' : '正常'`。文字要加引号，符号用英文符号。结果也可以设置小数位数和格式 |
+
+「动态设备」中的风机、水泵和搅拌罐，外壳不动，只有叶轮或桨叶转动。「运行状态」绑定开关变量后，运行时转动并显示运行颜色，停止时不转并显示停止颜色；电动阀的「开关状态」绑定后，阀板转到打开或关闭的位置。「外壳颜色」可以绑定故障变量。转速是画面上的动画速度，最高 120 圈/分，不是设备的实际转速。离线、坏质量、质量不确定或无数据时停止动作并标为异常。动画只在预览中播放。新增设备时，在 `equipmentShapes.ts` 中绘制图形，并在 `equipmentComponents.ts` 中增加定义。
+
+「连接线」中的水管、天然气管、蒸汽管和压缩空气管是同一种管道图元，只有默认颜色不同，颜色参考 GB 7231 的基本识别色，使用前请按现行标准或现场规定核对。增加介质时在 `basicComponents.ts` 的 `pipelineMedia` 中添加一行。电线是单独的图元，「是否带电」绑定后用颜色区分带电和断电，数据异常时变为虚线并使用状态颜色；两端可以显示连接圆点，没有圆点的交叉表示不相连。
+
+除弹窗外，所有图元都可以绑定「可见性」（`properties.visible`）：结果为真时显示，为假时隐藏，并覆盖图元自己的可见性设置。需要相反的效果时用值映射，数值越限时用区间映射或公式。没有匹配的结果，或者 Tag 无数据、坏质量、离线时，默认显示并标出异常，避免警告图标因数据故障而消失；也可以在规则中改为隐藏。打开画面后等待首批数据时先隐藏，最多 5 秒。整个连接断开时保持最后的显示状态。编辑器中始终按图元自己的设置显示。
+
+同类设备可以只配置一台：选中它的图元，右键选择「复制到其他设备…」，从变量列表推算出的同类设备中选择，一次生成多台，绑定、公式、命令、跳转参数和名称中的设备都会更换，可以一次撤销。变量需要按 `设备编号.信号` 命名，例如 `pump_01.temp`，规则见[设备模板方案](docs/设备模板方案-2026.12.20.md#变量命名规则)。
+
+也可以把配好的一台存为模板：选中图元，右键选择「存为设备模板…」，核对信号后保存，画面中的图元会换成模板的引用。以后从左侧「模板库」拖入画布，选择设备即可，标题自动填写。每台设备只保存设备名和标题，可以在右侧修改。添加时勾选「接着添加其他同类设备」，或对已有的设备使用「复制到其他设备…」，可以一次添加多台。个别设备需要不同的外观时，右键选择「解除模板关联」，它会变成普通图元。模板目前只保存在当前浏览器中，不能编辑，也不包含在导出的画面中。
 
 每条规则可设置 `fallbackValue`。嵌套节点继承父节点的 `contextVars`，也可覆盖同名变量。例如将 `$dev` 设为 `pump_01` 后，`${$dev}.temp` 会解析为 `pump_01.temp`。属性面板可以修改文档中已有的上下文变量。规则编译见 [BindingCompiler](src/core/bindings/BindingCompiler.ts)。
 
 ## 运行时联调
 
-将 [.env.example](.env.example) 复制为 `.env.local`，按需填写实际地址，再重启开发服务器。Bash 使用 `cp .env.example .env.local`，PowerShell 使用 `Copy-Item .env.example .env.local`。
+将 [.env.example](.env.example) 复制为 `.env.local`，按需填写实际地址，再重启开发服务器。全部接口的格式和对接状态见 [后端接口](docs/后端接口.md)。Bash 使用 `cp .env.example .env.local`，PowerShell 使用 `Copy-Item .env.example .env.local`。
 
-| 环境变量                     | 用途                                                                    |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| `VITE_TAG_CATALOG_URL`       | 编辑器获取 Tag 定义的 HTTP 地址                                         |
+| 环境变量 | 用途 |
+| --- | --- |
+| `VITE_SCREENS_URL` | 画面接口的地址，例如 `https://example.com/api/screens`。不填时画面只保存在当前浏览器中，其他电脑看不到；填写后请求失败也不会改用浏览器保存 |
+| `VITE_TAG_CATALOG_URL` | 编辑器获取 Tag 定义的 HTTP 地址 |
 | `VITE_RUNTIME_SNAPSHOTS_URL` | 预览页轮询快照的 HTTP 地址，请求通过 `tagIds` 参数传入逗号分隔的 Tag ID |
-| `VITE_MQTT_URL`              | 预览页的 MQTT over WebSocket 地址，例如 `wss://example.com/mqtt`        |
-| `VITE_MQTT_SNAPSHOT_TOPIC`   | MQTT 快照主题，默认 `runtime/snapshots`                                 |
-| `VITE_MQTT_STATUS_TOPIC`     | 可选的 MQTT 连接状态主题                                                |
-| `VITE_MQTT_CLIENT_PREFIX`    | MQTT 客户端 ID 前缀，默认 `jujuboard-preview`                           |
-| `VITE_RUNTIME_COMMAND_URL`   | 运行态命令网关的 HTTP POST 地址，供命令动作及配置了写入的数值输入使用   |
+| `VITE_MQTT_URL` | 预览页的 MQTT over WebSocket 地址，例如 `wss://example.com/mqtt` |
+| `VITE_MQTT_SNAPSHOT_TOPIC` | MQTT 快照主题，默认 `runtime/snapshots`；包含 `{tagId}` 时按 Tag 订阅 |
+| `VITE_MQTT_STATUS_TOPIC` | MQTT 连接状态主题，用于发现后端退出，正式使用时必须配置 |
+| `VITE_MQTT_CLIENT_PREFIX` | MQTT 客户端 ID 前缀，默认 `jujuboard-preview` |
+| `VITE_TRUSTED_DOCUMENT_ORIGINS` | 允许下发命令的远程画面来源，多个用逗号分隔。同源文档默认信任，其他来源的 `documentUrl` 只能查看 |
+| `VITE_RUNTIME_COMMAND_URL` | 运行态命令网关的 HTTP POST 地址，供「发送命令」动作和数值输入使用 |
 
-预览页根据 `VITE_MQTT_URL` 选择快照传输。设置该变量时使用 MQTT，留空时使用 HTTP 轮询。两种传输都接受快照数组，例如 `[{"tagId":"process.temperature","value":72.5}]`。`RuntimeEngine` 按 Tag 依赖批量更新受影响的节点，实时值保存在运行态。接口实现见 [MQTT 快照](src/runtime/mqttGatewayTransport.js)、[HTTP 轮询](src/runtime/runtimeGatewayTransport.js) 和 [命令网关](src/runtime/commandGateway.js)。
+### 仿真数据
 
-预览页可执行打开 iframe 弹窗、跳转画面、发送命令和控制管线流动等动作。iframe 支持外部 URL 或本地画面标识，本地画面嵌套会检测循环引用。动作执行和画面解析见 [actionExecutor](src/utils/actionExecutor.js) 和 [screenResolver](src/utils/screenResolver.js)。
+仿真和编辑器的变量选择框使用同一份变量列表。内置变量的变化规则写在 [variableCatalog.ts](src/variables/variableCatalog.ts) 的变量定义中，新增变量时必须填写；`VITE_TAG_CATALOG_URL` 返回的变量按类型和单位选择规则，见 [simulationRules.ts](src/variables/simulationRules.ts)。画面用到、但不在列表中的变量会在顶部提示，并按 0–100 的数值产生。变量之间没有联动，例如停机后转速不会降为 0。
+
+顶部提示条可以切换「正常」「断线」和「坏质量」，用来检查异常显示和命令限制。断线时停止更新数据；坏质量作用于画面用到的全部变量。切换后对跳转、弹窗和 Iframe 中的画面同样有效。
+
+### MQTT 按需订阅
+
+默认的共享主题会把全部 Tag 的更新发给每个客户端，再由页面过滤。Tag 较多时，把主题设为 `runtime/snapshots/{tagId}`，页面就只订阅当前画面用到的 Tag。后端需要先按以下约定发布：
+
+- 每个 Tag 使用独立主题，例如 `runtime/snapshots/process.temperature`。消息可以是 `{"value":72.5}`，也可以是带 `tagId` 的快照数组。
+- 使用保留消息（retain），否则画面打开后要等到下一次更新才有值。
+- 没有配置数据源、但画面绑定了变量时，预览页顶部会提示“没有配置数据源”。
+- 收不到数据时，预览页顶部会说明原因，例如快照接口无法访问、返回的格式不正确，或 MQTT 主题的消息格式不正确。
+- 质量只能是 `good`、`bad` 或 `uncertain`，其他内容一律标为「质量不确定」；设备的质量码由后端转换。
+- Tag ID 不能包含 `+` 和 `#`。这类 Tag 以及被 broker 拒绝订阅的 Tag 会标为「坏质量」。
+
+### 快照传输
+
+预览页根据 `VITE_MQTT_URL` 选择快照传输。设置该变量时使用 MQTT，留空时使用 HTTP 轮询。两种传输都接受快照数组，例如 `[{"tagId":"process.temperature","value":72.5}]`。`RuntimeEngine` 按 Tag 依赖批量更新受影响的节点，实时值保存在运行态。接口实现见 [MQTT 快照](src/runtime/mqttGatewayTransport.ts)、[HTTP 轮询](src/runtime/runtimeGatewayTransport.ts) 和 [命令网关](src/runtime/commandGateway.ts)。
+
+Tag 上报 `null` 表示没有值，数值和布尔绑定收到空字符串也一样：显示「空值回退」，未填写时显示 `--`，并标为「无数据」；位置和尺寸没有回退值时保持当前布局。打开画面 5 秒后仍未收到数据的 Tag 也标为「无数据」，多半是 Tag ID 写错。真实的 0 和 `false` 照常显示。布尔绑定识别 `true/false`、`1/0` 和 `on/off`（不区分大小写），其他值标为「无效值」。值映射或区间映射没有匹配的结果、又没有填写「空值回退」时，标为「无匹配」：颜色恢复为画面中设置的颜色，文本显示 `--`，位置和尺寸不变。输出值不能用于该属性时（例如宽度填了 `abc`）也是如此。无数据或无效值时，「切换」命令不能下发。
+
+命令下发前需要操作员确认。打开画面不会执行任何动作；需要自动弹出时用弹窗的「默认打开」。命令被网关接受后显示「等待回读」，数据源回读到目标值才算成功，超时则提示核对现场。最多等待 10 秒；提示超时后读到目标值，仍会改为成功。脉冲类命令会自动复位，不会回读到目标值，应在数值输入的属性或动作的「高级设置」中关闭「等待回读」。设备会取整时，写入值的小数位应与设备一致，否则会提示超时。「发送命令」动作选择要写入的变量，再选择方式：「设为」写入固定值，「切换」写入当前状态的相反值，「增减」写入当前值加减后的结果。变量列表中标明类型的，只显示适用的方式。增减时，增加必须设置上限，减少必须设置下限；结果超出范围，或同一 Tag 的上一条命令还在等待回读时，不会下发。当前值未知、坏质量或质量不确定时，「切换」和「增减」都不会下发，「设为」不受影响。前端不按时间判断数据是否过期，值长时间不变也显示正常；数据采集中断时，后端必须把 Tag 标为坏质量或离线，要求见 [后端接口](docs/后端接口.md#后端必须标明数据是否可用)。
+
+图元的事件保存在 `events` 数组中，在“事件”页签中配置。目前只有点击事件（`trigger: 'click'`），其中的动作 `steps` 按顺序执行；按钮下发命令也用它。点击只响应鼠标左键和触摸。没有配置事件的图元由最近的父图元响应，父图元也没有时不响应点击，也不会挡住下面的图元，因此不能用图形盖住按钮来禁止操作。数值输入、Iframe 和弹窗不能配置事件。
+
+每种动作的名称、字段校验和执行方法集中在 [actions](src/core/actions/actions.ts)，包含不支持的动作或字段的画面会拒绝打开并说明位置。
+
+“跳转画面”和“打开弹窗”可以带画面参数，让多台设备共用一个画面。例如入口传入 `dev = pump_01`，详情画面的 Tag、表达式、命令、标题和文本中写 `${$dev}`，就会替换成 `pump_01`。图元自己的 `contextVars` 优先于画面参数。参数只对目标画面生效，继续跳转时需要再次传入，值可以写成 `${$dev}`。没有传入所需参数时，画面顶部会提示，相关命令和跳转会被拒绝。弹窗来源为外部地址时不使用参数。
+
+预览页可执行打开 iframe 弹窗、跳转画面和发送命令。动作依次执行，某一步取消或失败就停止该事件，其他事件不受影响；跳转画面后的动作和事件都不再执行。命令的变量、值和附加参数中的模板变量会替换，附加参数只支持 JSON 对象；数值输入写回它直接绑定的变量，使用映射、公式或停用绑定时不能写入；数据连接断开时不能下发命令。目标画面从列表中选择，也可以输入含变量的标识，例如 `${$dev}-detail`。跳转时先读取目标画面，成功后才离开；画面不存在、读取失败或超过 10 秒时留在原画面并提示，等待期间不能重复跳转。离开画面后，已下发命令的回读会继续跟踪。iframe 支持外部 URL 或本地画面标识，本地画面嵌套会检测循环引用。画面解析见 [screenResolver](src/utils/screenResolver.js)。
 
 ## 代码入口
 
-| 文件或目录                                                                 | 职责                                                   |
-| -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| [src/views/editor/Workspace.vue](src/views/editor/Workspace.vue)           | 编辑器页面，装配工具栏、素材面板、画布和属性面板       |
+| 文件或目录 | 职责 |
+| --- | --- |
+| [src/views/editor/Workspace.vue](src/views/editor/Workspace.vue) | 编辑器页面，装配工具栏、素材和图层面板、画布和属性面板 |
 | [src/store/modules/useEditorStore.ts](src/store/modules/useEditorStore.ts) | 编辑器 UI 状态、文档保存和预览入口，向画布引擎转发操作 |
-| [src/core/EditorEngine.ts](src/core/EditorEngine.ts)                       | 编辑态画布交互、选区、节点操作和撤销重做               |
-| [src/views/preview/Index.vue](src/views/preview/Index.vue)                 | 预览页面，加载文档并接入快照传输和命令网关             |
-| [src/core/RuntimeEngine.ts](src/core/RuntimeEngine.ts)                     | 绑定依赖索引、实时属性更新和运行态事件分发             |
-| [src/core/BaseCanvas.ts](src/core/BaseCanvas.ts)                           | 两个引擎共享的 Konva 画布和节点挂载逻辑                |
-| [src/core/renderers/](src/core/renderers/)                                 | 内置 Konva 图元渲染器                                  |
-| [src/components/dom/](src/components/dom/)                                 | iframe、弹窗和数值输入的 DOM 组件                      |
-| [src/utils/boardDocuments.ts](src/utils/boardDocuments.ts)                 | 文档格式、归一化和本地 registry                        |
+| [src/core/EditorEngine.ts](src/core/EditorEngine.ts) | 编辑态画布交互、选区、节点操作和撤销重做 |
+| [src/views/preview/Index.vue](src/views/preview/Index.vue) | 预览页面，加载文档并接入快照传输和命令网关 |
+| [src/core/RuntimeEngine.ts](src/core/RuntimeEngine.ts) | 运行态编排：接通数据源、绑定、命令和画布，分发事件 |
+| [src/core/runtime/](src/core/runtime/) | `TagStore`（实时值和时效）、`BindingEngine`（绑定求值）、`CommandService`（命令确认和回读） |
+| [src/core/BaseCanvas.ts](src/core/BaseCanvas.ts) | 两个引擎共享的 Konva 画布和节点挂载逻辑 |
+| [src/core/components/](src/core/components/) | 组件定义和注册表：渲染方式、可绑定属性、属性面板、素材条目和能力 |
+| [src/core/renderers/](src/core/renderers/) | 内置 Konva 图元渲染器 |
+| [src/components/dom/](src/components/dom/) | iframe、弹窗和数值输入的 DOM 组件 |
+| [src/utils/boardDocuments.ts](src/utils/boardDocuments.ts) | 文档格式、校验和归一化 |
+| [src/runtime/screenRepository.ts](src/runtime/screenRepository.ts) | 画面的列表、读取、新建、保存和删除，以及浏览器本地存储的实现；后端的实现见 [remoteScreenRepository.ts](src/runtime/remoteScreenRepository.ts) |
+| [src/utils/screenDrafts.ts](src/utils/screenDrafts.ts) | 还没有保存的修改 |
 
 ## 开发约定
 
 - 新模块优先使用 TypeScript，Vue 组件使用 `<script setup lang="ts">`。项目开启 `strict`，已有 JavaScript 模块可继续维护。
 - 画布交互和节点历史由 `EditorEngine` 维护。属性面板通过 `useEditorStore()` 提交可撤销的变更。
-- 导入、导出、保存和预览统一使用完整的 `BoardDocument`。协议相关改动集中在类型与文档工具中。
+- 导入、导出、保存和预览统一使用完整的 `BoardDocument`。协议相关改动集中在类型与文档工具中。读写画面只通过 `getScreenRepository()`，不要直接访问 `localStorage`。
+- 新增 Konva 组件时，编写渲染器并在 `basicComponents.ts` 或 `dataComponents.ts` 中增加一份定义，不要在其他模块按组件名判断。素材的初始属性写在 `props` 中，只有这部分会保存到画面。新增 DOM 组件还需在 `DomWidgetKind` 中增加类型，并在 `CanvasDomHost.vue` 中提供实现，遗漏时类型检查会报错。
 - 修改运行时代码后执行 `pnpm test` 和 `pnpm build`。涉及画布、历史、导入导出或预览时，再手动走一遍受影响的操作。
+- 推送到 GitHub 后，`.github/workflows/ci.yml` 会自动安装依赖、运行测试、检查类型并构建。

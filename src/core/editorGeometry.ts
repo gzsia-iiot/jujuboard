@@ -101,7 +101,9 @@ export const findNearestSnapGuide = (
   return best
 }
 
-export const getSelectionBounds = (items: SelectionLayoutItem[]): CanvasRect | null => {
+export const getSelectionBounds = (
+  items: Array<Pick<SelectionLayoutItem, 'bounds'>>,
+): CanvasRect | null => {
   if (!items.length) return null
 
   const minX = Math.min(...items.map((item) => item.bounds.x))
@@ -109,6 +111,44 @@ export const getSelectionBounds = (items: SelectionLayoutItem[]): CanvasRect | n
   const maxX = Math.max(...items.map((item) => item.bounds.x + item.bounds.width))
   const maxY = Math.max(...items.map((item) => item.bounds.y + item.bounds.height))
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+}
+
+interface CanvasSize {
+  width: number
+  height: number
+}
+
+const fitAxis = (start: number, size: number, limit: number) => {
+  const max = Math.max(0, limit - size)
+  if (start < 0) return Math.ceil(-start)
+  return start > max ? Math.max(-start, Math.floor(max - start)) : 0
+}
+
+/** 把范围移回画布内所需的距离，比画布大时对齐左上角。 */
+export const getFitOffset = (bounds: CanvasRect, canvas: CanvasSize) => ({
+  x: fitAxis(bounds.x, bounds.width, canvas.width),
+  y: fitAxis(bounds.y, bounds.height, canvas.height),
+})
+
+/** 从原图元所在的格子开始逐行排列，返回每个副本与原图元的距离。 */
+export const getGridOffsets = (bounds: CanvasRect, count: number, columns: number, gap: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    x: ((index + 1) % columns) * Math.ceil(bounds.width + gap),
+    y: Math.floor((index + 1) / columns) * Math.ceil(bounds.height + gap),
+  }))
+
+/** 副本向右下错开；会超出画布的方向改为向左或向上，仍放不下时贴着画布边缘。 */
+export const getCopyOffset = (bounds: CanvasRect, canvas: CanvasSize, distance: number) => {
+  const getAxis = (start: number, size: number, limit: number) => {
+    const fits = (offset: number) => start + offset >= 0 && start + offset + size <= limit
+    if (fits(distance)) return distance
+    if (fits(-distance)) return -distance
+    return distance + fitAxis(start + distance, size, limit)
+  }
+  return {
+    x: getAxis(bounds.x, bounds.width, canvas.width),
+    y: getAxis(bounds.y, bounds.height, canvas.height),
+  }
 }
 
 export const createAlignUpdates = (

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { resolveSnapshotVisualState } from './snapshotVisualState.js'
+import { resolveSnapshotVisualState } from './snapshotVisualState.ts'
 
 test('resolveSnapshotVisualState marks offline snapshots first', () => {
   const state = resolveSnapshotVisualState({
@@ -10,26 +10,10 @@ test('resolveSnapshotVisualState marks offline snapshots first', () => {
       quality: 'good',
       timestamp: '2026-05-29T10:00:00.000Z',
     },
-    now: Date.parse('2026-05-29T10:00:10.000Z'),
   })
 
   assert.equal(state.isOffline, true)
   assert.equal(state.statusLabel, '离线')
-})
-
-test('resolveSnapshotVisualState marks stale snapshots when timestamp exceeds threshold', () => {
-  const state = resolveSnapshotVisualState({
-    snapshot: {
-      connectionState: 'connected',
-      quality: 'good',
-      timestamp: '2026-05-29T10:00:00.000Z',
-    },
-    staleMs: 5000,
-    now: Date.parse('2026-05-29T10:00:08.000Z'),
-  })
-
-  assert.equal(state.isStale, true)
-  assert.equal(state.statusLabel, '陈旧值')
 })
 
 test('resolveSnapshotVisualState keeps bad quality visible even when connected', () => {
@@ -39,10 +23,25 @@ test('resolveSnapshotVisualState keeps bad quality visible even when connected',
       quality: 'bad',
       timestamp: '2026-05-29T10:00:00.000Z',
     },
-    staleMs: 5000,
-    now: Date.parse('2026-05-29T10:00:03.000Z'),
   })
 
   assert.equal(state.isBadQuality, true)
   assert.equal(state.statusLabel, '坏质量')
+})
+
+test('resolveSnapshotVisualState treats reconnecting as offline', () => {
+  assert.equal(
+    resolveSnapshotVisualState({ snapshot: { connectionState: 'connecting' } }).isOffline,
+    true,
+  )
+})
+
+test('resolveSnapshotVisualState does not judge data by its age', () => {
+  const snapshot = {
+    connectionState: 'connected',
+    quality: 'good',
+    value: 1,
+    timestamp: '2000-01-01T00:00:00.000Z',
+  }
+  assert.equal(resolveSnapshotVisualState({ snapshot }).statusLabel, '')
 })

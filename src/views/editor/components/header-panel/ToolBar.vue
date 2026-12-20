@@ -21,6 +21,7 @@
           </ar-button>
           <template #content>
             <ar-doption value="copy" :disabled="!props.editorState?.hasSelection">复制</ar-doption>
+            <ar-doption value="cut" :disabled="!props.editorState?.hasSelection">剪切</ar-doption>
             <ar-doption value="paste" :disabled="!props.editorState?.hasClipboard">粘贴</ar-doption>
             <ar-doption value="duplicate" :disabled="!props.editorState?.hasSelection">
               {{ props.editorState?.duplicateLabel || '重复' }}
@@ -50,6 +51,7 @@
             <ar-doption value="delete" :disabled="!props.editorState?.hasSelection">
               {{ props.editorState?.deleteLabel || '删除' }}
             </ar-doption>
+            <ar-doption value="check-screen">检查画面</ar-doption>
           </template>
         </ar-dropdown>
 
@@ -149,7 +151,29 @@
     </div>
 
     <div class="flex items-center gap-2">
-      <ar-button size="small" type="primary" @click="handleOpenPreview">预览</ar-button>
+      <span
+        v-if="editorStore.hasDocument"
+        class="text-xs whitespace-nowrap"
+        :class="saveStatus.className"
+        role="status"
+      >
+        {{ saveStatus.label }}
+      </span>
+      <ar-tooltip content="保存后操作员才能看到修改（Ctrl+S）">
+        <ar-button
+          size="small"
+          type="primary"
+          :disabled="!editorStore.isDirty"
+          :loading="editorStore.saveStatus === 'saving'"
+          @click="editorStore.saveDocument"
+        >
+          保存
+        </ar-button>
+      </ar-tooltip>
+      <ar-button size="small" @click="handleOpenPreview(false)">预览</ar-button>
+      <ar-tooltip content="使用模拟数据，不连接真实设备">
+        <ar-button size="small" @click="handleOpenPreview(true)">仿真预览</ar-button>
+      </ar-tooltip>
 
       <ar-tooltip content="画布设置">
         <ar-button
@@ -162,7 +186,7 @@
         </ar-button>
       </ar-tooltip>
 
-      <ar-tooltip content="全屏模式">
+      <ar-tooltip :content="isFullscreen ? '退出全屏' : '全屏'">
         <ar-button size="small" shape="circle" @click="handleToggleFullscreen">
           <icon-fullscreen-exit v-if="isFullscreen" />
           <icon-fullscreen v-else />
@@ -173,9 +197,12 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
+import { Message } from '@arco-design/web-vue'
+import '@arco-design/web-vue/es/message/style/css.js'
 import { useEditorStore } from '@/store/modules/useEditorStore'
+import { createFullscreen } from '@/utils/fullscreen'
 import { IconDown, IconUndo, IconRedo } from '@arco-design/web-vue/es/icon'
 import alignBottomIcon from '@/assets/icons/align-bottom.svg'
 import alignHorizontallyIcon from '@/assets/icons/align-horizontally.svg'
@@ -186,7 +213,17 @@ import alignVerticallyIcon from '@/assets/icons/align-vertically.svg'
 import distributeHorizontallyIcon from '@/assets/icons/distribute-horizontally.svg'
 import distributeVerticallyIcon from '@/assets/icons/distribute-vertically.svg'
 
+const SAVE_STATUSES = {
+  saved: { label: '已保存', className: 'text-gray-400' },
+  unsaved: { label: '未保存', className: 'text-amber-600' },
+  saving: { label: '正在保存', className: 'text-gray-400' },
+  failed: { label: '保存失败', className: 'text-red-600' },
+}
+const saveStatus = computed(() => SAVE_STATUSES[editorStore.saveStatus])
+
 const canvasSettingVisible = defineModel('canvasSettingVisible', { default: false })
+
+const emit = defineEmits(['check-screen'])
 
 const props = defineProps({
   getStage: {
@@ -318,6 +355,9 @@ const handleEditSelect = (value) => {
     case 'copy':
       props.editorActions?.copySelection?.()
       break
+    case 'cut':
+      props.editorActions?.cutSelection?.()
+      break
     case 'paste':
       props.editorActions?.pasteSelection?.()
       break
@@ -351,6 +391,9 @@ const handleEditSelect = (value) => {
     case 'delete':
       props.editorActions?.deleteSelection?.()
       break
+    case 'check-screen':
+      emit('check-screen')
+      break
   }
 }
 
@@ -383,14 +426,14 @@ const handleArrangeSelect = (value) => {
   }
 }
 
-const isFullscreen = ref(false)
+const { isFullscreen, toggle: toggleFullscreen, dispose: disposeFullscreen } = createFullscreen()
+onUnmounted(disposeFullscreen)
 
-const handleToggleFullscreen = () => {
-  isFullscreen.value = !isFullscreen.value
-  if (isFullscreen.value) {
-    document.documentElement.requestFullscreen?.()
-  } else {
-    document.exitFullscreen?.()
+const handleToggleFullscreen = async () => {
+  try {
+    await toggleFullscreen()
+  } catch {
+    Message.error(isFullscreen.value ? '无法退出全屏' : '无法进入全屏')
   }
 }
 
@@ -398,8 +441,8 @@ const handleToggleSettings = () => {
   canvasSettingVisible.value = !canvasSettingVisible.value
 }
 
-const handleOpenPreview = () => {
-  props.editorActions?.openPreview?.()
+const handleOpenPreview = (simulate) => {
+  props.editorActions?.openPreview?.({ simulate })
 }
 </script>
 }

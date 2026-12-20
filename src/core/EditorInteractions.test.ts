@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import { createBoardDocument } from '../utils/boardDocuments.ts'
 import { EditorEngine } from './EditorEngine.ts'
+import type { EditorCallbacks } from './EditorEngine.ts'
 import type { BoardNode } from './types.ts'
 import { installKonvaTestEnvironment } from './testing/konvaTestEnvironment.ts'
 
@@ -43,11 +44,11 @@ const createDocument = () =>
     })),
   })
 
-const createEditor = (t: test.TestContext) => {
+const createEditor = (t: test.TestContext, callbacks: EditorCallbacks = {}) => {
   const environment = installKonvaTestEnvironment()
   t.after(environment.restore)
   let nextId = 0
-  const editor = new TestEditor(environment.createContainer(), {}, {
+  const editor = new TestEditor(environment.createContainer(), callbacks, {
     bindKeyboard: false,
     createId: () => `new-${++nextId}`,
   })
@@ -232,6 +233,111 @@ test('keyboard shortcuts use editor commands and ignore editable targets', (t) =
   assert.equal(editor.exportDocument().nodes.length, 2)
 })
 
+test('keyboard shortcuts do not reach the canvas while a dialog is open', (t) => {
+  let dialogOpen = true
+  let saves = 0
+  const editor = createEditor(t, {
+    isShortcutBlocked: () => dialogOpen,
+    onSave: () => saves++,
+  })
+  editor.updateNodeProps('a', { x: 30 })
+  editor.selectNodes(['a'])
+  editor.copySelection()
+  const before = editor.exportDocument()
+
+  for (const key of ['Delete', 'Backspace', 'Escape', 'ArrowUp']) {
+    assert.equal(editor.handleKeydown(keyEvent(key)), false, key)
+  }
+  for (const key of ['d', 'v', 'z', 'l', 's']) {
+    assert.equal(editor.handleKeydown(keyEvent(key, { ctrlKey: true })), false, key)
+  }
+  assert.deepEqual(editor.exportDocument(), before)
+  assert.deepEqual(editor.getSelectedNodeIds(), ['a'])
+  assert.equal(saves, 0)
+
+  dialogOpen = false
+  editor.handleKeydown(keyEvent('Delete'))
+  assert.equal(editor.exportDocument().nodes.length, 2)
+})
+
+test('saving from an input first commits what is being typed', (t) => {
+  const calls: string[] = []
+  const editor = createEditor(t, { onSave: () => calls.push('save') })
+  const target = {
+    tagName: 'INPUT',
+    blur: () => calls.push('commit'),
+    focus: () => calls.push('focus'),
+  } as unknown as EventTarget
+  const save = (options: Record<string, unknown>) =>
+    editor.handleKeydown(
+      keyEvent('s', { ctrlKey: true, preventDefault: () => calls.push('prevent'), ...options }),
+    )
+
+  assert.equal(save({ target }), true)
+  assert.deepEqual(calls, ['prevent', 'commit', 'save', 'focus'])
+
+  calls.length = 0
+  save({})
+  assert.deepEqual(calls, ['prevent', 'save'])
+})
+
+test('locked nodes are kept when deleting a selection', (t) => {
+  const notices: number[][] = []
+  const editor = createEditor(t, {
+    onLockedNodesKept: (kept, removed) => notices.push([kept, removed]),
+  })
+  const ids = () => editor.exportDocument().nodes.map(({ id }) => id)
+
+  editor.selectNodes(['a'])
+  editor.toggleLockSelection()
+  editor.handleKeydown(keyEvent('Delete'))
+  assert.deepEqual(ids(), ['a', 'b', 'c'])
+  assert.deepEqual(notices, [[1, 0]])
+
+  editor.selectNodes(['a', 'b'], { allowLocked: true })
+  editor.removeSelectedNodes()
+  assert.deepEqual(ids(), ['a', 'c'])
+  assert.deepEqual(notices, [[1, 0], [1, 1]])
+  editor.undo()
+  assert.deepEqual(ids(), ['a', 'b', 'c'])
+
+  editor.selectNodes(['a'], { allowLocked: true })
+  editor.toggleLockSelection()
+  editor.removeSelectedNodes()
+  assert.deepEqual(ids(), ['b', 'c'])
+  assert.equal(notices.length, 2)
+})
+
+test('a parent is kept while one of its children is locked', (t) => {
+  const editor = createEditor(t)
+  const document = createDocument()
+  const [parent, child] = document.nodes
+  document.nodes = [{ ...parent!, children: [{ ...child!, locked: true }] }]
+  editor.loadDocument(document)
+
+  editor.selectNodes(['a'])
+  assert.equal(editor.removeSelectedNodes(), false)
+  assert.equal(editor.exportDocument().nodes.length, 1)
+})
+
+test('locked nodes do not move when aligning but can still be copied and reordered', (t) => {
+  const editor = createEditor(t)
+  const positions = () => editor.exportDocument().nodes.map(({ id, x, y }) => [id, x, y])
+  editor.updateNodeProps('b', { x: 150 })
+  editor.selectAllNodes()
+  editor.toggleLockSelection()
+  const before = positions()
+
+  assert.equal(editor.alignSelection('left'), false)
+  assert.equal(editor.distributeSelection('x'), false)
+  assert.deepEqual(positions(), before)
+
+  editor.selectNodes(['a'], { allowLocked: true })
+  assert.equal(editor.changeSelectionLayer('top'), true)
+  assert.equal(editor.duplicateSelection(), true)
+  assert.equal(editor.exportDocument().nodes.length, 4)
+})
+
 test('dropNode applies the document grid in canvas coordinates', (t) => {
   const editor = createEditor(t)
   const document = createDocument()
@@ -265,12 +371,8 @@ test('addNode applies global default fill and stroke to newly created shapes', (
     id: 'styled',
     name: '主题矩形',
     component: 'konva-rect',
-    category: '基础图形',
     x: 0,
     y: 0,
-    fill: '#000000',
-    stroke: '#000000',
-    strokeWidth: 1,
     properties: { visible: true },
   })
 
@@ -415,6 +517,45 @@ test('continuous preview commits one command from the original value', (t) => {
   assert.equal(editor.exportDocument().nodes[0].x, 80)
 })
 
+test('committing other properties during a preview keeps their original values', (t) => {
+  const editor = createEditor(t)
+  const read = () => {
+    const { dataBinding, events } = editor.exportDocument().nodes[0]!
+    return { dataBinding, events }
+  }
+  const binding = (tagId: string) => [
+    { id: 'v', property: 'fill', tagId, enabled: true, valueType: 'color' as const },
+  ]
+  const event = { id: 'e', trigger: 'click' as const, enabled: true, steps: [] }
+  editor.updateNodeProps('a', { dataBinding: binding('t1'), events: [event] })
+  const original = structuredClone(read())
+
+  editor.previewNodeProps('a', { width: 333 })
+  editor.commitNodeProps('a', { dataBinding: binding('t2') })
+  editor.undo()
+  assert.deepEqual(read(), original)
+
+  editor.previewNodeProps('a', { width: 444 })
+  editor.commitNodeProps('a', { events: [] })
+  editor.undo()
+  assert.deepEqual(read(), original)
+})
+
+test('a preview without changes does not affect later undo', (t) => {
+  const editor = createEditor(t)
+  const x = () => editor.exportDocument().nodes[0]!.x
+  editor.updateNodeProps('a', { x: 40 })
+  // 属性面板切换图元时会重复上报当前值。
+  editor.previewNodeProps('a', { x: 40 })
+  editor.undo()
+  assert.equal(x(), 0)
+
+  editor.previewNodeProps('a', { x: 90 })
+  editor.commitNodeProps('a', { x: 90 })
+  editor.undo()
+  assert.equal(x(), 0)
+})
+
 test('batch preview commits and undoes all nodes atomically', (t) => {
   const editor = createEditor(t)
   editor.previewNodeProps('a', { x: 50 })
@@ -461,4 +602,107 @@ test('duplicate ids are rejected before documents or indexes are modified', (t) 
   invalid.nodes.push(structuredClone(invalid.nodes[0]))
   assert.throws(() => editor.loadDocument(invalid), /Duplicate node id/)
   assert.deepEqual(editor.exportDocument(), before)
+})
+
+test('panning from a node leaves the node and the selection alone', (t) => {
+  const gestures = {
+    middle: { button: 1 },
+    ctrl: { button: 0, ctrlKey: true },
+    space: { button: 0 },
+  }
+  for (const [name, mouse] of Object.entries(gestures)) {
+    const editor = createEditor(t)
+    const stage = editor.getStage()
+    const node = editor.getNode('a')!
+    const fire = (type: string, x: number) => {
+      editor.setPointer({ x, y: 10 })
+      stage.fire(type, { evt: { type, preventDefault: () => {}, ...mouse } })
+    }
+    const before = editor.exportDocument()
+    editor.selectNodes(['b'])
+    if (name === 'space') editor.handleKeydown(keyEvent(' ', { code: 'Space' }))
+
+    fire('mousedown', 10)
+    // 鼠标移动后 Konva 会开始拖动图元，松开时触发单击。
+    node.fire('dragstart')
+    fire('mousemove', 60)
+    node.fire('dragend')
+    fire('mouseup', 60)
+    node.fire('click', { evt: mouse })
+
+    assert.deepEqual(editor.getViewport(), { x: 50, y: 0, scale: 1 }, name)
+    assert.deepEqual(editor.getSelectedNodeIds(), ['b'], name)
+    assert.deepEqual(editor.exportDocument(), before, name)
+
+    // 下一次普通单击不受影响。
+    fire('mousedown', 60)
+    fire('mouseup', 60)
+    if (name === 'ctrl') {
+      node.fire('click', { evt: mouse })
+      assert.deepEqual(editor.getSelectedNodeIds(), ['a', 'b'], name)
+    }
+  }
+})
+
+test('panning from a resize handle does not resize or add history', (t) => {
+  let canUndo = false
+  const editor = createEditor(t, { onHistoryChange: (undo) => { canUndo = undo } })
+  const stage = editor.getStage()
+  const node = editor.getNode('a')!
+  const before = editor.exportDocument()
+  editor.selectNodes(['a'])
+
+  node.x(0.4)
+  node.fire('transformstart')
+  editor.setPointer({ x: 100, y: 60 })
+  stage.fire('mousedown', { evt: { type: 'mousedown', button: 1, preventDefault: () => {} } })
+  node.fire('transformend')
+  assert.deepEqual(editor.exportDocument(), before)
+  assert.equal(canUndo, false)
+})
+
+test('the cursor shows when the canvas can be panned', (t) => {
+  const editor = createEditor(t)
+  const stage = editor.getStage()
+  const cursor = () => stage.container().style.cursor
+  editor.handleKeydown(keyEvent(' ', { code: 'Space' }))
+  assert.equal(cursor(), 'grab')
+  editor.setPointer({ x: 0, y: 0 })
+  stage.fire('mousedown', { evt: { type: 'mousedown', button: 0, preventDefault: () => {} } })
+  assert.equal(cursor(), 'grabbing')
+  stage.fire('mouseup', { evt: { type: 'mouseup' } })
+  assert.equal(cursor(), 'grab')
+  editor.handleKeyup(keyEvent(' ', { code: 'Space' }))
+  assert.equal(cursor(), '')
+})
+
+test('the context menu keeps a multiple selection it is opened on', (t) => {
+  const menus: string[] = []
+  const editor = createEditor(t, { onContextMenu: ({ nodeId }) => menus.push(nodeId) })
+  const stage = editor.getStage()
+  /** 与浏览器相同：松开右键时 Konva 先触发单击，再打开菜单。 */
+  const rightClick = (id?: string) => {
+    const target = id ? editor.getNode(id)! : stage
+    target.fire('click', { evt: { button: 2 }, target }, true)
+    stage.fire('contextmenu', {
+      target,
+      evt: { button: 2, clientX: 0, clientY: 0, preventDefault: () => {} },
+    })
+    return editor.getSelectedNodeIds()
+  }
+
+  editor.selectNodes(['a', 'b'])
+  assert.deepEqual(rightClick('a'), ['a', 'b'])
+  assert.deepEqual(rightClick('c'), ['c'])
+  assert.deepEqual(rightClick(), [])
+
+  editor.selectNodes(['a', 'b'])
+  editor.groupSelection()
+  editor.clearSelection()
+  assert.deepEqual(rightClick('b'), ['a', 'b'])
+
+  editor.setNodesLocked(['a'], true)
+  editor.clearSelection()
+  assert.deepEqual(rightClick('a'), ['a'])
+  assert.deepEqual(menus, ['a', 'c', '', 'b', 'a'])
 })

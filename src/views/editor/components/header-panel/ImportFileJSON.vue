@@ -1,7 +1,9 @@
 <template>
   <ar-modal v-model:visible="visible" title="文件导入" :footer="false" width="666px">
     <div class="px-4 pb-4">
-      <ar-alert> 导入将替换当前内容。请使用完整的 board document JSON 文件。 </ar-alert>
+      <ar-alert>
+        请选择从本程序导出的画面 JSON 文件。本地已有相同标识的画面时，会先询问如何处理。
+      </ar-alert>
       <div class="mt-4 min-h-[110px]">
         <ar-upload
           :custom-request="handleCustomRequest"
@@ -19,7 +21,8 @@ import '@arco-design/web-vue/es/message/style/css.js'
 
 const visible = defineModel('visible', { default: false })
 
-const emits = defineEmits(['change'])
+// 用函数属性而不是事件：事件处理器抛出的错误不会传回这里，导入失败会被误报为成功。
+const props = defineProps({ importJson: { type: Function, required: true } })
 
 const beforeUpload = async (file) => {
   const isJson = file.type === 'application/json'
@@ -32,14 +35,22 @@ const beforeUpload = async (file) => {
 const handleCustomRequest = (options) => {
   const { onProgress, onError, onSuccess, fileItem, name } = options
   const reader = new FileReader()
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
       const json = JSON.parse(e.target.result)
-      emits('change', json)
-      Message.success('文档导入成功')
+      const result = await props.importJson(json)
+      if (result === 'saved') Message.success('文档导入成功')
+      if (result === 'draft') {
+        Message.warning({
+          content: '已导入，点击“保存”后才会替换原来的画面',
+          duration: 8000,
+        })
+      }
       visible.value = false
       onSuccess(json, fileItem)
     } catch (error) {
+      const reason = error instanceof SyntaxError ? '文件不是有效的 JSON' : error.message
+      Message.error(`导入失败：${reason}。当前画面未改动`)
       onError(error, fileItem)
     }
   }

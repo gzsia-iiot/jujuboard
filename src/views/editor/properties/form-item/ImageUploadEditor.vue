@@ -26,6 +26,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { readImageFile } from '@/utils/imageFile'
 
 const props = defineProps({
   modelValue: {
@@ -46,31 +47,6 @@ const previewStyle = computed(() => ({
   backgroundPosition: 'center',
 }))
 
-const readFileAsDataUrl = (file) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result)
-    reader.onerror = (error) => reject(error)
-    reader.readAsDataURL(file)
-  })
-}
-
-const getImageDimensions = (url) => {
-  return new Promise((resolve) => {
-    const img = new Image()
-    img.onload = () => {
-      resolve({
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-      })
-    }
-    img.onerror = () => {
-      resolve({ width: 0, height: 0 })
-    }
-    img.src = url
-  })
-}
-
 const openFilePicker = () => {
   fileInput.value?.click()
 }
@@ -80,11 +56,9 @@ const handleFileChange = async (event) => {
   if (!file) return
 
   try {
-    const url = await readFileAsDataUrl(file)
-    const dimensions = await getImageDimensions(url)
-
-    emit('update:modelValue', url)
-    emit('upload', { url, ...dimensions })
+    const image = await readImageFile(file)
+    emit('update:modelValue', image.url)
+    emit('upload', image)
   } catch (error) {
     console.warn('Failed to read image file:', error)
   } finally {

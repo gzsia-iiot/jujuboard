@@ -1,10 +1,10 @@
 import Konva from 'konva'
 import { createBoardDocument, normalizeBoardDocument } from '../utils/boardDocuments.ts'
-import { createKonvaNode, destroyKonvaNode, isDomComponent, mountKonvaNode } from './Node.ts'
+import { isUnresolvedVariable, resolveBindingVariables } from './bindings/BindingCompiler.ts'
+import { isDomComponent } from './components/registry.ts'
+import { createKonvaNode, destroyKonvaNode, mountKonvaNode } from './Node.ts'
 import type { CanvasNode } from './Node.ts'
-import { registerBuiltInNodeRenderers } from './renderers/index.ts'
-
-registerBuiltInNodeRenderers()
+import { collectBoardNodeIds } from './nodeTree.ts'
 import type {
   BaseCallbacks,
   BaseCanvasOptions,
@@ -28,12 +28,16 @@ export abstract class BaseCanvas {
   protected mainLayer: Konva.Layer
   protected baseCallbacks: BaseCallbacks
 
-  // 非响应式核心内存索引（O(1) 查找）
+  // 文档结构的唯一数据源是 rootOrder + schema.children：schemaMap 与 children 引用同一批对象，
+  // zOrder 是由这棵树先序遍历得到的派生结果，不能单独修改。
   protected konvaNodeMap = new Map<string, CanvasNode>()
   protected schemaMap = new Map<string, BoardNode>()
   protected zOrder: string[] = []
   protected rootOrder: string[] = []
+  protected parentIds = new Map<string, string>()
   protected bindingContextMap = new Map<string, Record<string, string>>()
+  /** 打开画面时传入的变量，对全部图元生效，图元自己的同名变量优先。 */
+  private screenVars: Record<string, string> = {}
   protected documentShell = createBoardDocument()
   protected rendererMode: 'editor' | 'runtime' = 'runtime'
 
@@ -93,19 +97,16 @@ export abstract class BaseCanvas {
     this.requestDraw()
   }
 
-  public loadDocument(rawDocument: BoardDocument) {
+  // 先校验再替换：文档无效时抛出错误，当前画面保持不变。
+  public loadDocument(rawDocument: BoardDocument, screenVars: Record<string, string> = {}) {
     const document = normalizeBoardDocument(rawDocument)
-    const ids = new Set<string>()
-    const validateNodes = (nodes: BoardNode[]) => {
-      for (const node of nodes) {
-        if (ids.has(node.id)) throw new Error(`Duplicate node id: ${node.id}`)
-        ids.add(node.id)
-        validateNodes(node.children ?? [])
-      }
-    }
-    validateNodes(document.nodes)
+    this.screenVars = { ...screenVars }
+    this.applyDocument(document)
+  }
+
+  protected applyDocument(document: BoardDocument) {
     this.clearScene()
-    this.documentShell = structuredClone(document)
+    this.documentShell = structuredClone({ ...document, nodes: [] })
 
     const { width, height } = document.settings.canvasState
     const bgRect = new Konva.Rect({
@@ -152,46 +153,101 @@ export abstract class BaseCanvas {
     this.syncBackground()
 
     for (const rawNode of document.nodes) {
-      this.mountDocumentNode(rawNode, {}, true)
+      const schema = structuredClone(rawNode)
+      this.rootOrder.push(schema.id)
+      this.mountSubtree(schema, null)
     }
+    this.syncNodeOrder()
 
     this.emitDomWidgets()
     this.emitViewport()
     this.requestDraw()
   }
 
-  protected mountDocumentNode(
-    rawNode: BoardNode,
-    inheritedContext: Record<string, string>,
-    isRoot: boolean,
-    index?: number,
-  ) {
-    const nodeSchema = structuredClone(rawNode)
-    this.schemaMap.set(nodeSchema.id, nodeSchema)
-    this.bindingContextMap.set(nodeSchema.id, {
-      ...inheritedContext,
-      ...(nodeSchema.contextVars ?? {}),
-    })
-    if (isRoot) {
-      if (index !== undefined && index >= 0 && index <= this.rootOrder.length) {
-        this.rootOrder.splice(index, 0, nodeSchema.id)
-      } else {
-        this.rootOrder.push(nodeSchema.id)
-      }
-    }
-    this.zOrder.push(nodeSchema.id)
+  private mountSubtree(schema: BoardNode, parentId: string | null) {
+    this.schemaMap.set(schema.id, schema)
+    if (parentId !== null) this.parentIds.set(schema.id, parentId)
+    this.bindingContextMap.set(schema.id, this.createBindingContext(schema, parentId))
 
-    const konvaNode = createKonvaNode(nodeSchema)
+    const konvaNode = createKonvaNode(schema)
     konvaNode.setAttr('rendererMode', this.rendererMode)
-    this.konvaNodeMap.set(nodeSchema.id, konvaNode)
+    this.konvaNodeMap.set(schema.id, konvaNode)
     this.mainLayer.add(konvaNode as Konva.Group | Konva.Shape)
-    mountKonvaNode(konvaNode, nodeSchema)
-    this.onNodeCreated(konvaNode, nodeSchema)
+    mountKonvaNode(konvaNode, schema)
+    this.onNodeCreated(konvaNode, schema)
 
-    const context = this.bindingContextMap.get(nodeSchema.id) ?? {}
-    for (const child of nodeSchema.children ?? []) {
-      this.mountDocumentNode(child, context, false)
+    for (const child of schema.children ?? []) this.mountSubtree(child, schema.id)
+  }
+
+  protected getContext(nodeId: string | null) {
+    return (nodeId !== null ? this.bindingContextMap.get(nodeId) : this.screenVars) ?? {}
+  }
+
+  /** 变量的值可以使用外层的变量，例如 $dev 为 ${$line}_pump。外层没有时这个变量没有值，不能用外层的同名变量。 */
+  private createBindingContext({ contextVars = {} }: BoardNode, parentId: string | null) {
+    const outer = this.getContext(parentId)
+    const context = { ...outer }
+    for (const [name, value] of Object.entries(contextVars)) {
+      const resolved = resolveBindingVariables(String(value), outer)
+      if (isUnresolvedVariable(resolved)) delete context[name]
+      else context[name] = resolved
     }
+    return context
+  }
+
+  protected getSiblingIds(parentId: string | null) {
+    if (parentId === null) return [...this.rootOrder]
+    return (this.schemaMap.get(parentId)?.children ?? []).map((child) => child.id)
+  }
+
+  protected setSiblingIds(parentId: string | null, ids: string[]) {
+    if (parentId === null) {
+      this.rootOrder = [...ids]
+    } else {
+      const parent = this.schemaMap.get(parentId)
+      if (parent) parent.children = ids.map((id) => this.schemaMap.get(id)!)
+    }
+  }
+
+  protected insertSubtree(rawNode: BoardNode, parentId: string | null, index = Infinity) {
+    const schema = structuredClone(rawNode)
+    this.mountSubtree(schema, parentId)
+    const siblings = this.getSiblingIds(parentId)
+    siblings.splice(index, 0, schema.id)
+    this.setSiblingIds(parentId, siblings)
+    this.syncNodeOrder()
+  }
+
+  protected removeSubtree(id: string) {
+    const schema = this.schemaMap.get(id)
+    if (!schema) return []
+    const parentId = this.parentIds.get(id) ?? null
+    this.setSiblingIds(
+      parentId,
+      this.getSiblingIds(parentId).filter((siblingId) => siblingId !== id),
+    )
+
+    const ids = collectBoardNodeIds([schema])
+    for (const nodeId of ids) {
+      const node = this.konvaNodeMap.get(nodeId)
+      const component = this.schemaMap.get(nodeId)?.component ?? ''
+      if (node) destroyKonvaNode(node)
+      this.konvaNodeMap.delete(nodeId)
+      this.schemaMap.delete(nodeId)
+      this.bindingContextMap.delete(nodeId)
+      this.parentIds.delete(nodeId)
+      if (isDomComponent(component)) this.emitDomWidgetRemove(nodeId)
+    }
+    this.syncNodeOrder()
+    return ids
+  }
+
+  protected syncNodeOrder() {
+    this.zOrder = collectBoardNodeIds(this.rootOrder.map((id) => this.schemaMap.get(id)!))
+    this.zOrder.forEach((id, index) => {
+      const node = this.konvaNodeMap.get(id)
+      if (node && node.zIndex() !== index) node.zIndex(index)
+    })
   }
 
   public updateDocumentSettings(
@@ -466,6 +522,7 @@ export abstract class BaseCanvas {
     this.konvaNodeMap.clear()
     this.schemaMap.clear()
     this.bindingContextMap.clear()
+    this.parentIds.clear()
     this.zOrder = []
     this.rootOrder = []
   }

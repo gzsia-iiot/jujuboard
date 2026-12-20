@@ -5,24 +5,35 @@
     >
       <input
         type="color"
-        :value="modelValue"
+        :value="pickerValue"
         @input="handleInput"
         @change="handleChange"
         class="absolute -top-1/2 -left-1/2 w-[200%] h-[200%] p-0 m-0 border-0 cursor-pointer opacity-0"
       />
       <div class="w-full h-full" :style="{ backgroundColor: modelValue }"></div>
     </div>
-    <span class="text-xs text-gray-500 font-mono uppercase">{{ modelValue }}</span>
+    <span v-if="!hideText" class="text-xs text-gray-500 font-mono uppercase">{{ modelValue }}</span>
   </div>
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   modelValue: {
     type: String,
     default: '#000000',
   },
+  hideText: {
+    type: Boolean,
+    default: false,
+  },
 })
+
+// 浏览器的颜色选择器只接受 #rrggbb，空值和 rgba 等写法从黑色开始选。
+const pickerValue = computed(() =>
+  /^#[0-9a-f]{6}$/i.test(props.modelValue ?? '') ? props.modelValue : '#000000',
+)
 
 const emit = defineEmits(['update:modelValue', 'change'])
 

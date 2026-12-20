@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { createRuntimeGatewayTransport } from './runtimeGatewayTransport.js'
+import { createRuntimeGatewayTransport } from './runtimeGatewayTransport.ts'
 
 test('createRuntimeGatewayTransport polls snapshots for subscribed tagIds', async () => {
   const receivedSnapshots = []
@@ -148,4 +148,126 @@ test('createRuntimeGatewayTransport backs off exponentially after failures', asy
   } finally {
     delete globalThis.window
   }
+})
+
+const okResponse = (tagIds) => ({
+  ok: true,
+  json: async () => tagIds.map((tagId) => ({ tagId, value: 1 })),
+})
+
+test('createRuntimeGatewayTransport reports unreachable backend and recovers', async () => {
+  let failing = false
+  const states = []
+  const transport = createRuntimeGatewayTransport({
+    url: 'https://example.com/runtime',
+    fetchImpl: async () => {
+      if (failing) throw new Error('network down')
+      return okResponse(['tag-1'])
+    },
+  })
+  transport.onConnectionStateChange((state) => states.push(state))
+  await transport.subscribe(['tag-1'])
+  await transport.connect()
+
+  failing = true
+  await transport.pollOnce()
+  await transport.pollOnce()
+  assert.equal(transport.getConnectionState(), 'disconnected')
+
+  failing = false
+  await transport.pollOnce()
+  assert.deepEqual(states, ['connected', 'disconnected', 'connected'])
+  transport.disconnect()
+})
+
+test('createRuntimeGatewayTransport marks disconnected before delivering partial results', async () => {
+  const order = []
+  const transport = createRuntimeGatewayTransport({
+    url: 'https://example.com/runtime',
+    fetchImpl: async (url) => {
+      const tagIds = new URL(url).searchParams.get('tagIds').split(',')
+      if (tagIds.includes('tag-200')) throw new Error('chunk failed')
+      return okResponse(['tag-0'])
+    },
+  })
+  transport.onConnectionStateChange((state) => order.push(state))
+  transport.onSnapshots(() => order.push('snapshots'))
+  await transport.subscribe(Array.from({ length: 201 }, (_, index) => `tag-${index}`))
+  await transport.connect()
+
+  assert.deepEqual(order, ['connected', 'disconnected', 'snapshots'])
+  transport.disconnect()
+})
+
+test('createRuntimeGatewayTransport treats a hanging request as disconnected', async () => {
+  const transport = createRuntimeGatewayTransport({
+    url: 'https://example.com/runtime',
+    requestTimeoutMs: 5,
+    fetchImpl: () => new Promise(() => {}),
+  })
+  await transport.subscribe(['tag-1'])
+  await transport.connect()
+
+  assert.equal(transport.getConnectionState(), 'disconnected')
+  transport.disconnect()
+})
+
+test('createRuntimeGatewayTransport drops results that arrive after disconnect', async () => {
+  let release
+  const received = []
+  const transport = createRuntimeGatewayTransport({
+    url: 'https://example.com/runtime',
+    fetchImpl: () => new Promise((resolve) => {
+      release = () => resolve(okResponse(['tag-1']))
+    }),
+  })
+  transport.onSnapshots((snapshots) => received.push(...snapshots))
+  await transport.subscribe(['tag-1'])
+  const connecting = transport.connect()
+  transport.disconnect()
+  release()
+  await connecting
+
+  assert.equal(received.length, 0)
+  assert.equal(transport.getConnectionState(), 'disconnected')
+})
+
+test('polling explains why no data arrives and clears the reason after recovery', async () => {
+  const json = (body) => async () => ({ ok: true, json: async () => body })
+  const html = async () => ({ ok: true, json: async () => JSON.parse('<html>') })
+  const cases = [
+    [json({ msg: 'ok' }), '快照接口返回的格式不正确'],
+    [json(null), '快照接口返回的格式不正确'],
+    [json([{ id: 'tag-1', value: 1 }, null]), '快照接口返回的格式不正确'],
+    [html, '快照接口返回的格式不正确'],
+    [async () => ({ ok: false, status: 500 }), '快照接口返回错误，状态码 500'],
+    [async () => { throw new TypeError('Failed to fetch') }, '无法访问快照接口'],
+    [() => new Promise(() => {}), '快照接口超过 0.02 秒没有响应'],
+  ]
+  let respond = json([])
+  const problems = []
+  const transport = createRuntimeGatewayTransport({
+    url: 'https://example.com/runtime',
+    requestTimeoutMs: 20,
+    fetchImpl: (...args) => respond(...args),
+  })
+  transport.onProblemChange((problem) => problems.push(problem))
+  await transport.subscribe(['tag-1'])
+  await transport.connect()
+  // 空数组只表示暂时没有数据。
+  assert.deepEqual(problems, [])
+
+  for (const [response, expected] of cases) {
+    respond = response
+    await transport.pollOnce()
+    await transport.pollOnce()
+    assert.deepEqual(problems.splice(0), [expected])
+    assert.equal(transport.getConnectionState(), 'disconnected')
+
+    respond = json([{ tagId: 'tag-1', value: 1 }])
+    await transport.pollOnce()
+    assert.deepEqual(problems.splice(0), [''])
+    assert.equal(transport.getConnectionState(), 'connected')
+  }
+  transport.disconnect()
 })

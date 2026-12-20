@@ -37,7 +37,6 @@ const createNestedDocument = () => createBoardDocument({
           component: 'arc-tags',
           x: 20,
           y: 20,
-          text: '{value}',
           properties: { visible: true },
           dataBinding: [{
             id: 'binding-temp',
@@ -63,7 +62,6 @@ const createNestedDocument = () => createBoardDocument({
               component: 'arc-tags',
               x: 60,
               y: 60,
-              text: '{value}',
               properties: { visible: true },
               dataBinding: [{
                 id: 'binding-pressure',
@@ -107,6 +105,7 @@ const createTransport = () => {
     },
     onConnectionStateChange: () => () => {},
     onError: () => () => {},
+    onProblemChange: () => () => {},
     getSubscribedTagIds: () => [...subscribed],
     getConnectionState: () => 'connected',
   }

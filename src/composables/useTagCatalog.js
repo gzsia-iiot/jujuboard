@@ -51,7 +51,8 @@ export const useTagCatalog = () => {
         return applyTags(nextTags)
       })
       .catch((error) => {
-        loadError.value = error instanceof Error ? error.message : 'Tag 列表加载失败'
+        const detail = error instanceof Error && error.message ? `（${error.message}）` : ''
+        loadError.value = `Tag 列表加载失败${detail}`
         return tags.value
       })
       .finally(() => {
@@ -72,6 +73,7 @@ export const useTagCatalog = () => {
   const getTagById = (tagId) => tagRegistry.getById(tagId)
 
   return {
+    isConfigured: Boolean(getDefaultTagCatalogUrl()),
     tags,
     tagOptions,
     isLoading,

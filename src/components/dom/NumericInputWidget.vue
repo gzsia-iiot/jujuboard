@@ -1,9 +1,9 @@
 <template>
   <div class="numeric-widget" :style="containerStyle">
-    <div class="numeric-widget-label" :style="{ color: palette.text }">
+    <div class="numeric-widget-label" :style="labelStyle">
       {{ schema.label || '数值输入' }}
     </div>
-    <div class="numeric-widget-controls">
+    <div class="numeric-widget-controls" @focusout="handleFocusOut">
       <input
         v-model="draftValue"
         type="number"
@@ -12,16 +12,17 @@
         :step="schema.step || 1"
         :disabled="disabled"
         class="numeric-widget-input"
-        :style="{ borderColor: palette.border, color: palette.text }"
-        @focus="editing = true"
+        :style="inputStyle"
+        @input="begin"
         @keydown.enter.prevent="commit"
-        @blur="editing = false; commit()"
+        @keydown.esc="cancel"
       />
       <button
         type="button"
         class="numeric-widget-submit"
         :style="{ background: palette.accent }"
         :disabled="disabled || draftValue === ''"
+        @mousedown.prevent
         @click="commit"
       >
         写入
@@ -34,72 +35,90 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { NUMERIC_INPUT_TONE_PALETTE_DEFAULTS, resolveTonePalette } from '@/elements/tonePalette'
+import { computed } from 'vue'
+import { selectDisplaySnapshot } from '@/core/bindings/bindingOutput'
+import { getNodeCommandTagId } from '@/core/runtime/nodeCommands'
+import { resolveCommandableDisplay } from '@/elements/componentStateProtocol'
+import {
+  getStatusMarkColor,
+  getStatusTextColor,
+  isAbnormalTone,
+} from '@/elements/statusColors'
 import { resolveSnapshotVisualState } from '@/elements/snapshotVisualState'
+import { toNumber } from '@/core/renderers/utils'
+import { createNumericDraft } from './numericDraft'
 
 const props = defineProps({
   schema: { type: Object, required: true },
   interactive: { type: Boolean, default: false },
 })
 const emit = defineEmits(['commit'])
-const draftValue = ref('')
-const editing = ref(false)
 
 const currentValue = computed(() => props.schema.bindingValues?.value ?? '')
-watch(currentValue, (value) => {
-  if (!editing.value) draftValue.value = value == null ? '' : String(value)
-}, { immediate: true })
 
 const visualState = computed(() =>
   resolveSnapshotVisualState({
-    snapshot: props.schema.bindingSnapshots?.value,
+    snapshot: selectDisplaySnapshot(props.schema.bindingSnapshots),
     transportState: props.schema.runtimeContext?.previewRuntime?.transportState,
-    staleMs: props.schema.staleMs,
   }),
 )
 const feedback = computed(() => props.schema.commandFeedback ?? { state: 'idle' })
-const displayTone = computed(() => {
-  if (visualState.value.isOffline) return 'offline'
-  if (feedback.value.state === 'error' || visualState.value.isBadQuality) return 'error'
-  if (visualState.value.isStale) return 'warning'
-  return 'normal'
-})
+const display = computed(() =>
+  resolveCommandableDisplay({ visualState: visualState.value, commandFeedback: feedback.value }),
+)
+// 异常只改变边框、数值和状态文字，背景和按钮保持不变。
 const palette = computed(() => {
-  const tone = displayTone.value
-  return resolveTonePalette(tone, {
-    offline: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.offline,
-    error: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.error,
-    warning: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.warning,
-    normal: {
-      background: props.schema.backgroundFill || NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.background,
-      border: props.schema.stroke || NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.border,
-      text: props.schema.fill || NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.text,
-      accent: props.schema.actionFill || NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.accent,
-      status: NUMERIC_INPUT_TONE_PALETTE_DEFAULTS.normal.status,
-    },
-  })
+  const { tone } = display.value
+  const background = props.schema.backgroundFill || '#ffffff'
+  const text = props.schema.fill || '#0f172a'
+  const status = getStatusTextColor(tone, { background, text })
+  return {
+    background,
+    text,
+    border: getStatusMarkColor(tone) ?? (props.schema.stroke || '#cbd5e1'),
+    input: isAbnormalTone(tone) ? status : text,
+    accent: props.schema.actionFill || '#2563eb',
+    status,
+  }
 })
 const disabled = computed(() =>
   !props.interactive ||
-  !props.schema.commandTopic ||
+  !getNodeCommandTagId(props.schema) ||
   visualState.value.isOffline ||
   feedback.value.state === 'sending',
 )
 const statusText = computed(() => {
-  if (!props.schema.commandTopic) return '未配置命令主题'
-  return feedback.value.message || visualState.value.statusText
+  if (!getNodeCommandTagId(props.schema)) return '未直接绑定变量，不能写入'
+  const { statusLabel } = visualState.value
+  if (feedback.value.state !== 'error' && statusLabel) return statusLabel
+  return feedback.value.message || statusLabel
 })
+const toPixels = (value, fallback) => `${toNumber(value ?? undefined, fallback, 0)}px`
+const labelStyle = computed(() => ({
+  color: palette.value.text,
+  fontSize: toPixels(props.schema.labelFontSize, 12),
+}))
+const inputStyle = computed(() => ({
+  borderColor: palette.value.border,
+  color: palette.value.input,
+  fontSize: toPixels(props.schema.fontSize, 14),
+}))
 const containerStyle = computed(() => ({
   background: palette.value.background,
   borderColor: palette.value.border,
-  borderRadius: `${Math.max(0, Number(props.schema.cornerRadius) || 12)}px`,
+  borderRadius: toPixels(props.schema.cornerRadius, 12),
   fontFamily: props.schema.fontFamily || 'Arial',
 }))
 
-const commit = () => {
-  if (disabled.value || draftValue.value === '') return
-  emit('commit', props.schema.id, draftValue.value)
+const { draftValue, begin, cancel, commit } = createNumericDraft({
+  currentValue,
+  feedbackState: computed(() => feedback.value.state),
+  isDisabled: () => disabled.value,
+  onCommit: (value) => emit('commit', props.schema.id, value),
+})
+// 焦点移到“写入”按钮时保留草稿，离开整个控件才放弃编辑。
+const handleFocusOut = (event) => {
+  if (!event.currentTarget.contains(event.relatedTarget)) cancel()
 }
 </script>
 
@@ -115,7 +134,6 @@ const commit = () => {
   box-sizing: border-box;
 }
 .numeric-widget-label {
-  font-size: 12px;
   line-height: 1.2;
   font-weight: 600;
 }
@@ -126,16 +144,17 @@ const commit = () => {
 }
 .numeric-widget-input {
   min-width: 0;
-  height: 34px;
+  min-height: 34px;
   padding: 0 10px;
   box-sizing: border-box;
   border: 1px solid;
   border-radius: 8px;
-  background: #ffffff;
+  /* 显示控件自己的背景：数值与标题共用文字颜色，固定白底时浅色文字会看不见。 */
+  background: transparent;
   outline: none;
 }
 .numeric-widget-submit {
-  height: 34px;
+  min-height: 34px;
   padding: 0 12px;
   border: 0;
   border-radius: 8px;
